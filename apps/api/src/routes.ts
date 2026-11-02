@@ -1,8 +1,17 @@
 import type { FastifyInstance } from 'fastify';
 import { hashApiKey } from '@sentinel/auth';
-import { findApiKeyByHash, listEvents } from '@sentinel/db';
+import { findApiKeyByHash, listEvents, prisma } from '@sentinel/db';
 
 export function registerRoutes(app: FastifyInstance): void {
+  app.get('/health', async (_request, reply) => {
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+      return reply.code(200).send({ status: 'ok', db: 'connected' });
+    } catch (error) {
+      return reply.code(503).send({ status: 'error', error: String(error) });
+    }
+  });
+
   app.get('/v1/events', async (request, reply) => {
     const apiKey = request.headers['x-sentinel-api-key'];
     if (typeof apiKey !== 'string') {

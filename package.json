@@ -18,7 +18,8 @@
     "format": "prettier --check .",
     "format:write": "prettier --write .",
     "test": "vitest run --passWithNoTests",
-    "typecheck": "tsc -b apps/ingestion apps/workers"
+    "typecheck": "tsc -b apps/ingestion apps/workers",
+    "db:ping": "yarn workspace @sentinel/db run ping"
   },
   "devDependencies": {
     "@types/node": "^26.4.0",
