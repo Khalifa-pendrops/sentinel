@@ -2,15 +2,13 @@ import express from 'express';
 import { Sentinel } from '@sentinel/sdk-node';
 
 const apiKey = process.env['SENTINEL_API_KEY'];
-const organizationId = process.env['SENTINEL_ORGANIZATION_ID'];
 
-if (apiKey === undefined || organizationId === undefined) {
-  throw new Error('SENTINEL_API_KEY and SENTINEL_ORGANIZATION_ID must be set');
+if (apiKey === undefined) {
+  throw new Error('SENTINEL_API_KEY must be set');
 }
 
 const sentinel = Sentinel.init({
   apiKey,
-  organizationId,
   applicationId: 'express-demo',
   environment: 'development',
   ingestionUrl: process.env['SENTINEL_INGESTION_URL'] ?? 'http://localhost:8080',

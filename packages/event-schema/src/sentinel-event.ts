@@ -47,3 +47,7 @@ export interface SentinelEvent {
   confidence: number;
   payload: Record<string, unknown>;
 }
+
+export type ClientEvent = Omit<SentinelEvent, 'organizationId' | 'ingestionTimestamp'> & {
+  organizationId?: string;
+};

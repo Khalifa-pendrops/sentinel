@@ -1,7 +1,7 @@
 import type { Request, Response, NextFunction } from 'express';
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { generateId, logger } from '@sentinel/shared';
-import type { SentinelEvent, OutcomeStatus } from '@sentinel/event-schema';
+import type { ClientEvent, OutcomeStatus } from '@sentinel/event-schema';
 import { redactEvent } from '@sentinel/redaction';
 import type {
   SentinelConfig,
@@ -15,8 +15,12 @@ import { endpointTarget, expressRoutePattern } from './endpoint.js';
 
 const DEFAULT_INGESTION_URL = 'http://localhost:8080';
 const DEFAULT_BATCH_SIZE = 20;
+const MAX_BATCH_SIZE = 100;
 const DEFAULT_FLUSH_INTERVAL_MS = 5000;
 const DEFAULT_MAX_RETRIES = 3;
+const DEFAULT_REQUEST_TIMEOUT_MS = 10000;
+const MAX_QUEUE_SIZE = 1000;
+const MAX_IN_FLIGHT = 5;
 
 interface FastifyRequestState {
   start: number;
@@ -25,14 +29,16 @@ interface FastifyRequestState {
 
 export class SentinelClient {
   private readonly config: SentinelConfig;
-  private readonly queue: SentinelEvent[] = [];
+  private readonly queue: ClientEvent[] = [];
   private readonly batchSize: number;
   private readonly timer: NodeJS.Timeout;
   private readonly fastifyRequestState = new WeakMap<FastifyRequest, FastifyRequestState>();
+  private inFlight = 0;
+  private dropped = 0;
 
   constructor(config: SentinelConfig) {
     this.config = config;
-    this.batchSize = config.batchSize ?? DEFAULT_BATCH_SIZE;
+    this.batchSize = Math.min(config.batchSize ?? DEFAULT_BATCH_SIZE, MAX_BATCH_SIZE);
 
     this.timer = setInterval(() => {
       void this.flush();
@@ -44,21 +50,25 @@ export class SentinelClient {
     return (req, res, next): void => {
       const start = Date.now();
       const requestId = generateId('req');
-      const userAgent = req.headers['user-agent'];
 
       res.on('finish', () => {
-        const durationMs = Date.now() - start;
-        const expressRoute = expressRoutePattern(req.baseUrl, req.route?.path);
-        this.captureHttpEvent({
-          method: req.method,
-          path: req.originalUrl,
-          ...(expressRoute !== undefined ? { route: expressRoute } : {}),
-          statusCode: res.statusCode,
-          durationMs,
-          requestId,
-          ...(req.ip !== undefined ? { sourceIp: req.ip } : {}),
-          ...(userAgent !== undefined ? { userAgent } : {}),
-        });
+        try {
+          const durationMs = Date.now() - start;
+          const userAgent = req.headers['user-agent'];
+          const expressRoute = expressRoutePattern(req.baseUrl, req.route?.path);
+          this.captureHttpEvent({
+            method: req.method,
+            path: req.originalUrl,
+            ...(expressRoute !== undefined ? { route: expressRoute } : {}),
+            statusCode: res.statusCode,
+            durationMs,
+            requestId,
+            ...(req.ip !== undefined ? { sourceIp: req.ip } : {}),
+            ...(userAgent !== undefined ? { userAgent } : {}),
+          });
+        } catch (error: unknown) {
+          logger.warn('failed to capture http event', { error: String(error) });
+        }
       });
 
       next();
@@ -73,24 +83,28 @@ export class SentinelClient {
       });
 
       app.addHook('onResponse', (request: FastifyRequest, reply: FastifyReply, done) => {
-        const state = this.fastifyRequestState.get(request);
-        const durationMs = state !== undefined ? Date.now() - state.start : 0;
-        const requestId = state !== undefined ? state.requestId : generateId('req');
-        const userAgentRaw = request.headers['user-agent'];
-        const userAgent = Array.isArray(userAgentRaw) ? userAgentRaw[0] : userAgentRaw;
+        try {
+          const state = this.fastifyRequestState.get(request);
+          const durationMs = state !== undefined ? Date.now() - state.start : 0;
+          const requestId = state !== undefined ? state.requestId : generateId('req');
+          const userAgentRaw = request.headers['user-agent'];
+          const userAgent = Array.isArray(userAgentRaw) ? userAgentRaw[0] : userAgentRaw;
 
-        this.captureHttpEvent({
-          method: request.method,
-          path: request.url,
-          ...(request.routeOptions.url !== undefined ? { route: request.routeOptions.url } : {}),
-          statusCode: reply.statusCode,
-          durationMs,
-          requestId,
-          ...(request.ip !== undefined ? { sourceIp: request.ip } : {}),
-          ...(userAgent !== undefined ? { userAgent } : {}),
-        });
+          this.captureHttpEvent({
+            method: request.method,
+            path: request.url,
+            ...(request.routeOptions.url !== undefined ? { route: request.routeOptions.url } : {}),
+            statusCode: reply.statusCode,
+            durationMs,
+            requestId,
+            ...(request.ip !== undefined ? { sourceIp: request.ip } : {}),
+            ...(userAgent !== undefined ? { userAgent } : {}),
+          });
 
-        this.fastifyRequestState.delete(request);
+          this.fastifyRequestState.delete(request);
+        } catch (error: unknown) {
+          logger.warn('failed to capture http event', { error: String(error) });
+        }
         done();
       });
     };
@@ -99,9 +113,7 @@ export class SentinelClient {
   securityEvent(input: SecurityEventInput): void {
     this.enqueue({
       id: generateId('evt'),
-      organizationId: this.config.organizationId,
       timestamp: new Date().toISOString(),
-      ingestionTimestamp: new Date().toISOString(),
       source: { type: 'application', integrationId: this.config.applicationId },
       action: { type: input.action, category: input.type },
       outcome: { status: input.outcome },
@@ -114,9 +126,7 @@ export class SentinelClient {
   authorization(input: AuthorizationEventInput): void {
     this.enqueue({
       id: generateId('evt'),
-      organizationId: this.config.organizationId,
       timestamp: new Date().toISOString(),
-      ingestionTimestamp: new Date().toISOString(),
       source: { type: 'application', integrationId: this.config.applicationId },
       actor: { type: 'user', id: input.actorId },
       action: { type: input.action, category: 'authorization', target: input.resource },
@@ -129,9 +139,7 @@ export class SentinelClient {
   authenticationEvent(input: AuthenticationEventInput): void {
     this.enqueue({
       id: generateId('evt'),
-      organizationId: this.config.organizationId,
       timestamp: new Date().toISOString(),
-      ingestionTimestamp: new Date().toISOString(),
       source: { type: 'application', integrationId: this.config.applicationId },
       action: { type: input.action, category: 'authentication' },
       outcome: { status: input.outcome },
@@ -142,16 +150,24 @@ export class SentinelClient {
   }
 
   async flush(): Promise<void> {
-    if (this.queue.length === 0) {
+    if (this.queue.length === 0 || this.inFlight >= MAX_IN_FLIGHT) {
       return;
     }
 
     const batch = this.queue.splice(0, this.batchSize);
-    await deliverBatch(batch, {
-      apiKey: this.config.apiKey,
-      ingestionUrl: this.config.ingestionUrl ?? DEFAULT_INGESTION_URL,
-      maxRetries: this.config.maxRetries ?? DEFAULT_MAX_RETRIES,
-    });
+    this.inFlight += 1;
+    try {
+      await deliverBatch(batch, {
+        apiKey: this.config.apiKey,
+        ingestionUrl: this.config.ingestionUrl ?? DEFAULT_INGESTION_URL,
+        maxRetries: this.config.maxRetries ?? DEFAULT_MAX_RETRIES,
+        timeoutMs: this.config.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
+      });
+    } catch (error: unknown) {
+      logger.warn('batch delivery failed unexpectedly', { error: String(error) });
+    } finally {
+      this.inFlight -= 1;
+    }
   }
 
   close(): void {
@@ -164,9 +180,7 @@ export class SentinelClient {
 
     this.enqueue({
       id: generateId('evt'),
-      organizationId: this.config.organizationId,
       timestamp: new Date().toISOString(),
-      ingestionTimestamp: new Date().toISOString(),
       source: { type: 'application', integrationId: this.config.applicationId },
       action: { type: 'http.request', category: 'http', target: endpointTarget(input.route, input.path) },
       request: {
@@ -184,13 +198,26 @@ export class SentinelClient {
     });
   }
 
-  private enqueue(event: SentinelEvent): void {
-    const redacted = redactEvent(event);
-    this.queue.push(redacted);
-    logger.debug('event queued', { eventId: redacted.id, action: redacted.action.type });
+  private enqueue(event: ClientEvent): void {
+    try {
+      const redacted = redactEvent(event);
 
-    if (this.queue.length >= this.batchSize) {
-      void this.flush();
+      if (this.queue.length >= MAX_QUEUE_SIZE) {
+        this.queue.shift();
+        this.dropped += 1;
+        if (this.dropped === 1 || this.dropped % 100 === 0) {
+          logger.warn('event queue full, dropping oldest events', { dropped: this.dropped });
+        }
+      }
+
+      this.queue.push(redacted);
+      logger.debug('event queued', { eventId: redacted.id, action: redacted.action.type });
+
+      if (this.queue.length >= this.batchSize) {
+        void this.flush();
+      }
+    } catch (error: unknown) {
+      logger.warn('failed to queue event', { error: String(error) });
     }
   }
 }

@@ -1,17 +1,18 @@
 import { logger } from '@sentinel/shared';
-import type { SentinelEvent } from '@sentinel/event-schema';
+import type { ClientEvent } from '@sentinel/event-schema';
 
 export interface DeliveryConfig {
   apiKey: string;
   ingestionUrl: string;
   maxRetries: number;
+  timeoutMs: number;
 }
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-export async function deliverBatch(events: SentinelEvent[], config: DeliveryConfig): Promise<boolean> {
+export async function deliverBatch(events: ClientEvent[], config: DeliveryConfig): Promise<boolean> {
   let attempt = 0;
 
   while (attempt <= config.maxRetries) {
@@ -23,6 +24,7 @@ export async function deliverBatch(events: SentinelEvent[], config: DeliveryConf
           'x-sentinel-api-key': config.apiKey,
         },
         body: JSON.stringify(events),
+        signal: AbortSignal.timeout(config.timeoutMs),
       });
 
       if (response.status >= 200 && response.status < 300) {

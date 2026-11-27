@@ -2,13 +2,13 @@ import type { OutcomeStatus } from '@sentinel/event-schema';
 
 export interface SentinelConfig {
   apiKey: string;
-  organizationId: string;
   applicationId: string;
   environment: string;
   ingestionUrl?: string;
   batchSize?: number;
   flushIntervalMs?: number;
   maxRetries?: number;
+  requestTimeoutMs?: number;
 }
 
 export interface SecurityEventInput {

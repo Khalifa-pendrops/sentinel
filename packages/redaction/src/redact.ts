@@ -30,7 +30,12 @@ export function stripQueryString(target: string): string {
   return cut === -1 ? target : target.slice(0, cut);
 }
 
-export function redactEvent(event: SentinelEvent, patterns: RegExp[] = DEFAULT_SENSITIVE_KEY_PATTERNS): SentinelEvent {
+interface Redactable {
+  action: SentinelEvent['action'];
+  payload: Record<string, unknown>;
+}
+
+export function redactEvent<T extends Redactable>(event: T, patterns: RegExp[] = DEFAULT_SENSITIVE_KEY_PATTERNS): T {
   const target = event.action.target;
   const action = target !== undefined ? { ...event.action, target: stripQueryString(target) } : event.action;
 

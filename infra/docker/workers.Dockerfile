@@ -5,6 +5,6 @@ COPY . .
 
 RUN corepack enable && yarn install --immutable
 RUN ./node_modules/.bin/prisma generate --schema=packages/db/prisma/schema.prisma
-RUN ./node_modules/.bin/tsc -b apps/workers
+RUN ./node_modules/.bin/tsc -b --force apps/workers
 
 CMD ["node", "apps/workers/dist/index.js"]
