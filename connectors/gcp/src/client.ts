@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process';
 import { logger } from '@sentinel/shared';
 import type { GcpAuditLogEntry } from './types.js';
 
@@ -21,9 +22,23 @@ export interface FetchEntriesResult {
 const DEFAULT_LOGGING_BASE_URL = 'https://logging.googleapis.com/v2';
 const DEFAULT_TIMEOUT_MS = 15000;
 
+function fetchGcloudToken(): string | undefined {
+  try {
+    const output = execSync('gcloud auth print-access-token', {
+      encoding: 'utf8',
+      timeout: 10000,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    const token = output.trim();
+    return token.length > 0 ? token : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export class GcpLoggingClient {
   private readonly projectId: string;
-  private readonly accessToken: string | undefined;
+  private accessToken: string | undefined;
   private readonly baseUrl: string;
 
   constructor(options: GcpClientOptions) {
@@ -46,7 +61,14 @@ export class GcpLoggingClient {
   }
 
   async fetchAuditLogs(options: FetchEntriesOptions): Promise<FetchEntriesResult> {
-    const token = this.accessToken ?? process.env['GOOGLE_OAUTH_ACCESS_TOKEN'];
+    let token = this.accessToken ?? process.env['GOOGLE_OAUTH_ACCESS_TOKEN'];
+    if (token === undefined || token.trim().length === 0) {
+      token = fetchGcloudToken();
+      if (token !== undefined) {
+        this.accessToken = token;
+      }
+    }
+
     if (token === undefined || token.trim().length === 0) {
       throw new Error(
         'GCP authentication token missing: set GOOGLE_OAUTH_ACCESS_TOKEN or pass accessToken to GcpLoggingClient',
@@ -73,6 +95,33 @@ export class GcpLoggingClient {
     });
 
     if (response.status === 401) {
+      const refreshedToken = fetchGcloudToken();
+      if (refreshedToken !== undefined && refreshedToken !== token) {
+        logger.info('refreshed GCP OAuth token via gcloud CLI, retrying request');
+        this.accessToken = refreshedToken;
+
+        const retryResponse = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            authorization: 'Bearer ' + refreshedToken.trim(),
+          },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
+        });
+
+        if (retryResponse.ok) {
+          const retryData = (await retryResponse.json()) as {
+            entries?: GcpAuditLogEntry[];
+            nextPageToken?: string;
+          };
+          return {
+            entries: retryData.entries ?? [],
+            nextPageToken: retryData.nextPageToken,
+          };
+        }
+      }
+
       logger.error('GCP authentication failed: access token expired or invalid');
       throw new Error('GCP 401 Unauthorized: token expired or invalid');
     }
