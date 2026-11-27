@@ -110,6 +110,12 @@ describe('runPipeline', () => {
     expect(graph.incidentId).toBe(incident.id);
     expect(graph.nodes.some((n) => n.id === 'det_app_prior')).toBe(true);
     expect(graph.nodes.some((n) => n.type === 'actor')).toBe(true);
+
+    expect(result.stories).toHaveLength(1);
+    const story = result.stories[0]!;
+    expect(story.incidentId).toBe(incident.id);
+    expect(story.severity).toBe('critical');
+    expect(story.narrativeMarkdown).toContain('Cross-Domain Compromise');
   });
 });
 
