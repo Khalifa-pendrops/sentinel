@@ -1,6 +1,15 @@
 export * from './types.js';
 export * from './history.js';
-export { deterministicRules, unexpectedApiKeyRule, authenticationFailureRule, authorizationDeniedRule } from './rules.js';
+export {
+  deterministicRules,
+  unexpectedApiKeyRule,
+  authenticationFailureRule,
+  authorizationDeniedRule,
+  unexpectedIamMutationRule,
+  unusedServiceActivationRule,
+  sensitiveEndpointAccessRule,
+  isSensitiveEndpoint,
+} from './rules.js';
 export { runDetection } from './engine.js';
 export {
   createRepeatedFailureRule,
