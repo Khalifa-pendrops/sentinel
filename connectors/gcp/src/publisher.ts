@@ -3,7 +3,7 @@ import type { ClientEvent } from '@sentinel/event-schema';
 import type { GcpConnectorConfig } from './types.js';
 
 const DEFAULT_INGESTION_URL = 'http://localhost:8080';
-const DEFAULT_REQUEST_TIMEOUT_MS = 10000;
+const DEFAULT_REQUEST_TIMEOUT_MS = 30000;
 
 export async function forwardGcpEventsToIngestion(
   events: ClientEvent[],

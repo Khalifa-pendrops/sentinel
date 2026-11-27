@@ -85,10 +85,9 @@ export function registerRoutes(app: FastifyInstance): void {
         return reply.code(413).send({ error: 'batch too large', maxBatchSize: MAX_BATCH_SIZE });
       }
 
-      const results: EventResult[] = [];
-      for (const rawEvent of request.body) {
-        results.push(await processEvent(rawEvent, keyRecord.organizationId));
-      }
+      const results: EventResult[] = await Promise.all(
+        request.body.map((rawEvent) => processEvent(rawEvent, keyRecord.organizationId)),
+      );
       return reply.code(202).send({ results });
     }
 
