@@ -13,7 +13,8 @@ export async function forwardGcpEventsToIngestion(
     return { accepted: 0, failed: 0 };
   }
 
-  const ingestionUrl = config.ingestionUrl ?? DEFAULT_INGESTION_URL;
+  const rawUrl = config.ingestionUrl ?? DEFAULT_INGESTION_URL;
+  const targetUrl = rawUrl.endsWith('/v1/events') ? rawUrl : rawUrl.replace(/\/+$/, '') + '/v1/events';
   const apiKey = config.apiKey;
 
   if (apiKey === undefined || apiKey.length === 0) {
@@ -22,7 +23,7 @@ export async function forwardGcpEventsToIngestion(
   }
 
   try {
-    const response = await fetch(ingestionUrl + '/v1/events', {
+    const response = await fetch(targetUrl, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',

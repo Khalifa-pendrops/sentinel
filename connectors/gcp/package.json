@@ -8,7 +8,7 @@
   "scripts": {
     "build": "tsc -b",
     "typecheck": "tsc --noEmit",
-    "start": "node --env-file=.env dist/cli.js"
+    "start": "node dist/cli.js"
   },
   "dependencies": {
     "@sentinel/event-schema": "workspace:*",

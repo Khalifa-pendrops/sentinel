@@ -1,5 +1,19 @@
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { logger } from '@sentinel/shared';
 import { GcpPollingService } from './polling-service.js';
+
+// Optionally load .env from workspace or repository root if present
+for (const envFile of ['.env', '../../.env']) {
+  const fullPath = resolve(process.cwd(), envFile);
+  if (existsSync(fullPath)) {
+    try {
+      process.loadEnvFile(fullPath);
+    } catch {
+      // Ignored if file cannot be read or parsed
+    }
+  }
+}
 
 const projectId = process.env['GCP_PROJECT_ID'] ?? 'testbox-3cc16';
 const ingestionUrl = process.env['SENTINEL_INGESTION_URL'] ?? 'http://localhost:8080';
