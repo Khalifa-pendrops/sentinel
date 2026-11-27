@@ -18,7 +18,7 @@
     "format": "prettier --check .",
     "format:write": "prettier --write .",
     "test": "vitest run --passWithNoTests",
-    "typecheck": "tsc -b apps/ingestion apps/workers",
+    "typecheck": "tsc -b apps/ingestion apps/workers apps/api packages/sdk-node connectors/gcp tests",
     "db:ping": "yarn workspace @sentinel/db run ping"
   },
   "devDependencies": {
