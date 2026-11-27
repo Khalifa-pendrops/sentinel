@@ -57,12 +57,14 @@ export class GcpPollingService {
       const events = parseAuditLogs(entries, this.config.projectId);
       const { accepted } = await forwardGcpEventsToIngestion(events, this.config);
 
-      // Advance cursor to latest entry timestamp + 1ms to avoid re-reading the exact same millisecond
-      const latestTimestamp = entries[entries.length - 1]?.timestamp;
-      if (latestTimestamp !== undefined) {
-        const parsedDate = new Date(latestTimestamp);
-        if (!Number.isNaN(parsedDate.getTime())) {
-          this.cursorTimestamp = new Date(parsedDate.getTime() + 1);
+      // Only advance cursor when events were successfully accepted by ingestion
+      if (accepted > 0) {
+        const latestTimestamp = entries[entries.length - 1]?.timestamp;
+        if (latestTimestamp !== undefined) {
+          const parsedDate = new Date(latestTimestamp);
+          if (!Number.isNaN(parsedDate.getTime())) {
+            this.cursorTimestamp = new Date(parsedDate.getTime() + 1);
+          }
         }
       }
 
