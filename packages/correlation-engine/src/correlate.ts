@@ -45,6 +45,26 @@ function findTimeWindowMatch(leftEvents: SentinelEvent[], rightEvents: SentinelE
   return undefined;
 }
 
+function findCrossDomainMatch(
+  leftEvents: SentinelEvent[],
+  rightEvents: SentinelEvent[],
+): { appEvent: SentinelEvent; cloudEvent: SentinelEvent } | undefined {
+  const isCloud = (e: SentinelEvent): boolean => e.source.type === 'gcp';
+  const isApp = (e: SentinelEvent): boolean => e.source.type === 'application';
+
+  for (const left of leftEvents) {
+    for (const right of rightEvents) {
+      if (isApp(left) && isCloud(right)) {
+        return { appEvent: left, cloudEvent: right };
+      }
+      if (isCloud(left) && isApp(right)) {
+        return { appEvent: right, cloudEvent: left };
+      }
+    }
+  }
+  return undefined;
+}
+
 function buildLink(type: CorrelationLinkType, detectionIds: string[], evidence: string): CorrelationLink {
   return { id: generateId('link'), type, detectionIds, evidence };
 }
@@ -86,6 +106,25 @@ export function correlateDetections(detections: Detection[], events: SentinelEve
       const timeWindowMatch = findTimeWindowMatch(leftEvents, rightEvents);
       if (timeWindowMatch !== undefined) {
         links.push(buildLink('time_window', [left.id, right.id], 'events within time window: ' + timeWindowMatch));
+
+        const crossDomain = findCrossDomainMatch(leftEvents, rightEvents);
+        if (crossDomain !== undefined) {
+          links.push(
+            buildLink(
+              'cross_domain',
+              [left.id, right.id],
+              'cross-domain progression from application (' +
+                crossDomain.appEvent.source.type +
+                ' / ' +
+                crossDomain.appEvent.action.type +
+                ') to cloud (' +
+                crossDomain.cloudEvent.source.type +
+                ' / ' +
+                crossDomain.cloudEvent.action.type +
+                ')',
+            ),
+          );
+        }
       }
     }
   }
@@ -94,5 +133,14 @@ export function correlateDetections(detections: Detection[], events: SentinelEve
     return [];
   }
 
-  return [{ id: generateId('incident'), detections, links }];
+  const linkedDetectionIds = new Set<string>();
+  for (const link of links) {
+    for (const detId of link.detectionIds) {
+      linkedDetectionIds.add(detId);
+    }
+  }
+
+  const linkedDetections = detections.filter((d) => linkedDetectionIds.has(d.id));
+
+  return [{ id: generateId('incident'), detections: linkedDetections, links }];
 }

@@ -6,5 +6,6 @@ export type { ListEventsParams, ListEventsResult } from './events.js';
 export { markEventPublished, findUnpublishedEvent } from './publication.js';
 export { countRecentEvents, countBaselineEvents } from './history.js';
 export type { CountRecentEventsParams, CountBaselineEventsParams } from './history.js';
-export { saveDetections } from './detections.js';
+export { saveDetections, getRecentDetectionsAndEvents } from './detections.js';
+export type { RecentDetectionsResult } from './detections.js';
 export { saveIncident } from './incidents.js';

@@ -1,6 +1,11 @@
 import type { Detection } from '@sentinel/detection-engine';
 
-export type CorrelationLinkType = 'shared_actor' | 'shared_resource' | 'shared_trace' | 'time_window';
+export type CorrelationLinkType =
+  | 'shared_actor'
+  | 'shared_resource'
+  | 'shared_trace'
+  | 'time_window'
+  | 'cross_domain';
 
 export interface CorrelationLink {
   id: string;

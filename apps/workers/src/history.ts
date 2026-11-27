@@ -1,5 +1,13 @@
-import { countBaselineEvents, countRecentEvents } from '@sentinel/db';
-import type { BaselineHistory, BaselineQuery, EventHistory, HistoryQuery } from '@sentinel/detection-engine';
+import { countBaselineEvents, countRecentEvents, getRecentDetectionsAndEvents } from '@sentinel/db';
+import type { BaselineHistory, BaselineQuery, Detection, EventHistory, HistoryQuery } from '@sentinel/detection-engine';
+import type { SentinelEvent } from '@sentinel/event-schema';
+
+export interface RecentDetectionsProvider {
+  getRecent: (
+    organizationId: string,
+    windowMs: number,
+  ) => Promise<{ detections: Detection[]; events: SentinelEvent[] }>;
+}
 
 export const databaseHistory: EventHistory = {
   countRecent: async (query: HistoryQuery): Promise<number> =>
@@ -25,4 +33,9 @@ export const databaseBaselineHistory: BaselineHistory = {
       ...(query.actionTarget !== undefined ? { actionTarget: query.actionTarget } : {}),
     });
   },
+};
+
+export const databaseRecentDetectionsProvider: RecentDetectionsProvider = {
+  getRecent: async (organizationId: string, windowMs: number) =>
+    getRecentDetectionsAndEvents(organizationId, windowMs),
 };
