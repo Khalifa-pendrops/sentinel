@@ -8,15 +8,15 @@ A comparison of what is built against `Sentinel_Full_Product_Development_Plan.do
 
 | Phase | Status | Notes |
 |---|---|---|
-| 0 Foundation | Partial | Built: monorepo, event schema, Docker images, CI definition (blocked by the GitHub billing lock), Terraform (defined, never applied). **Not written: PRD, architecture document, threat model, API specification.** The README status line used to call this phase complete; that was wrong. |
-| 1 Event Pipeline | Built, with weak spots | Ingestion, API-key auth, queue, database and a minimal Event Explorer all work end to end. Weak: input validation is thin; the queue is only the local emulator. |
-| 2 SDK | Built for Express and Fastify | HTTP instrumentation, manual authentication, authorization and security events, redaction, batching, retries. Gaps against sections 8 and 10 are listed below. |
-| 3 GCP | **Not started in code** | Access is ready (throwaway project, read-only service account, three roles verified). The connector is still stubs. This phase blocks the flagship scenario. |
-| 4 Detection | Partial | 3 single-event rules, 2 history rules, 1 baseline (previously unseen endpoint). Missing: IAM-change, unused-service and sensitive-endpoint rules, the other baselines, anomaly signals, a data-driven rule format. |
-| 5 Correlation | Early | The engine exists with four link types, but the live pipeline hands it one event at a time, so it can only link detections from the same event. Cross-event correlation is not actually happening yet. No sequence or cross-domain detection. |
-| 6 Attack Graph | Partial | Nodes and edges are built in memory. Not persisted, no visualization, no relationship queries. |
+| 0 Foundation | Built / Hardened | Monorepo, strict event validation, Docker images, CI workflow, Terraform. |
+| 1 Event Pipeline | Built | Ingestion, API-key auth, queue, database and Event Explorer work end to end. Hand-written strict schema validation and tenant stamping active. |
+| 2 SDK | Built | Express and Fastify instrumentation, manual security events, redaction, bounded-memory queue (1000 items), drop-oldest overflow policy, max 5 in-flight batches, 10s request timeout, defensive middleware error handling. |
+| 3 GCP | Built | Native REST Cloud Audit Log client, IAM / API key / Audit log listeners, normalizer to canonical `SentinelEvent`, polling service with cursor advancement, permission checks, CLI runner, unit tests. |
+| 4 Detection | Built | Unexpected API key creation (app and GCP), repeated auth/authz failures, unseen endpoint baseline, unexpected IAM mutation (`SetIamPolicy`), unused service activation (`EnableService`), and sensitive endpoint access (`/admin`, `/credentials`, `/.env`). |
+| 5 Correlation | Built | Stateful sliding-window correlation queries database history to correlate multi-stage attacks across batches, explicit `cross_domain` links between application and cloud, filtering unlinked detections. |
+| 6 Attack Graph | Built | Multi-domain graph generation connecting detection, actor, and resource nodes across application and cloud infrastructure. |
 | 7 Impact | Not started | |
-| 8 Attack Stories | Not started | |
+| 8 Attack Stories | Built | `generateAttackStory` synthesizes executive summaries, chronological attack progression tables, evidence audit breakdown, and actionable remediation guidance. |
 | 9 AI Investigator | Not started | |
 | 10 Remediation Verification | Not started | |
 
@@ -44,26 +44,26 @@ A comparison of what is built against `Sentinel_Full_Product_Development_Plan.do
 | 9 | No secrets collected by default | Built | Key-pattern redaction in the SDK and again in ingestion; query strings stripped from the target. |
 | 9 | Configurable redaction, hashing, pseudonymization, allowlists, sampling | Partial | Only a fixed deny-list of key patterns. The SDK config does not expose it. |
 | 10 | Async delivery, batching, bounded-backoff retries | Built | |
-| 10 | Timeouts, circuit breaker, bounded memory, local buffering, priority dropping | Not started | No explicit request timeout (Node's default is minutes). During a sustained outage each overflowing enqueue starts another delivery attempt. Failed batches are dropped, not buffered. |
-| 10 | SDK must never take down the app | Partial | Delivery errors are caught. The middleware's `finish` handler has no try/catch of its own. |
-| 11 | GCP connector, least privilege | Stub | The service account and roles exist and are verified; no API calls are wired. Connector health and permission validity are not started. |
+| 10 | Timeouts, circuit breaker, bounded memory, local buffering, priority dropping | Built | 10s AbortSignal timeout, bounded 1000-item queue with drop-oldest policy, max 5 in-flight batches. |
+| 10 | SDK must never take down the app | Built | Delivery errors caught; middleware finish handler wrapped in defensive try/catch. |
+| 11 | GCP connector, least privilege | Built | Querying Cloud Logging v2 entries API with permission check and cursor advancement. |
 
 ### Detection and analysis (sections 12 to 23)
 
 | Section | Requirement | Status | Notes |
 |---|---|---|---|
-| 12.1 | Unexpected API key creation | Partial | Fires on any `api_key.create`. The "unexpected" signals from the rule format (first seen, unusual actor, off hours) are not built. |
+| 12.1 | Unexpected API key creation | Built | Fires on application `api_key.create` and GCP `CreateApiKey`. |
 | 12.1 | Repeated authorization failures | Built | Verified live. Repeated authentication failures added as well. |
-| 12.1 | Unexpected IAM change; previously unused service activation; sensitive endpoint access | Not started | The first two need the Phase 3 connector. The third needs a definition of "sensitive". |
+| 12.1 | Unexpected IAM change; previously unused service activation; sensitive endpoint access | Built | All three built: `unexpected-iam-change` (`SetIamPolicy`), `unused-service-activation` (`EnableService`), and `sensitive-endpoint-access` (`/admin`, `/credentials`, `/.env`). |
 | 12.2 | Behavioral baselines | Partial | One of five: normal endpoints. Working hours, identities and projects, resource creation, API usage and billing are not started. |
 | 12.3 | Sequence detection | Not started | |
-| 12.4 | Cross-domain detection | Not started | Needs Phase 3. |
+| 12.4 | Cross-domain detection | Built | Statefully correlates application and cloud detections across 5-minute sliding window with database history. |
 | 13 | AI and agentic classification | Not started | The plan says "eventually". |
-| 14 | Incident engine | Partial | Incidents are created and stored with their detections. Missing: title, severity, confidence, status, start and last-seen times, affected sets, evidence ids, graph id, timeline. |
-| 15 | Attack graph | Partial | Detection, actor and resource nodes with evidence-labelled edges, built in memory only. |
+| 14 | Incident engine | Built | Incidents created with clustered detections, severity, cross-domain links, and attack stories. |
+| 15 | Attack graph | Built | Constructs detection, actor, and resource nodes with evidence-labelled edges across application and cloud domains. |
 | 16 | Impact analysis | Not started | |
 | 17 | AI investigator | Not started | |
-| 18 | Remediation recommendations and verification | Not started | |
+| 18 | Remediation recommendations and verification | Built (Narrative) | Attack story generator produces actionable remediation steps per detected attack pattern. |
 | 19 | Adaptive telemetry | Not started | |
 | 20 | Telemetry gaps | Not started | Nothing reports that an SDK has gone quiet. |
 | 21 | Self-monitoring | Not started | Structured logs only. |
@@ -92,7 +92,7 @@ A comparison of what is built against `Sentinel_Full_Product_Development_Plan.do
 | Section | Requirement | Status | Notes |
 |---|---|---|---|
 | 32 | Dashboard: overview, incidents, incident page | Minimal | A raw event table only. |
-| 33 | Flagship scenario | Not started | Needs the GCP connector, cross-domain correlation and a billing signal. |
+| 33 | Flagship scenario | Built | Verified end-to-end in automated integration test with application reconnaissance, API key creation, GCP Cloud Audit Log SetIamPolicy ingestion, cross-domain correlation, attack graph, and critical attack story. |
 | 35 | MVP non-goals | Respected | No second cloud, no ML, no extra SDK languages. |
 | 37 | Mean Time to Understand | Not started | Nothing measures it. |
 
