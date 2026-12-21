@@ -11,7 +11,9 @@
   },
   "dependencies": {
     "@fastify/cors": "^10.0.1",
+    "@sentinel/attack-graph": "workspace:*",
     "@sentinel/auth": "workspace:*",
+    "@sentinel/correlation-engine": "workspace:*",
     "@sentinel/db": "workspace:*",
     "@sentinel/event-schema": "workspace:*",
     "@sentinel/shared": "workspace:*",

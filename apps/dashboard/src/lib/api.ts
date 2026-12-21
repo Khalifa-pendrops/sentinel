@@ -1,0 +1,147 @@
+export interface SentinelEventRow {
+  id: string;
+  organizationId: string;
+  sourceType: string;
+  actionType: string;
+  outcomeStatus: string;
+  confidence: number;
+  timestamp: string;
+}
+
+export interface EventsResponse {
+  events: SentinelEventRow[];
+  nextCursor: string | null;
+}
+
+export type EvidenceLevel = 'confirmed' | 'suspected' | 'not_detected' | 'unknown';
+export type IncidentSeverity = 'critical' | 'high' | 'medium' | 'low';
+
+export interface EvidenceSummary {
+  confirmed: number;
+  suspected: number;
+  not_detected: number;
+  unknown: number;
+}
+
+export interface IncidentSummary {
+  id: string;
+  organizationId: string;
+  createdAt: string;
+  title: string;
+  severity: IncidentSeverity;
+  confidence: number;
+  detectionCount: number;
+  eventCount: number;
+  hasCrossDomain: boolean;
+  actors: string[];
+  resources: string[];
+  evidenceSummary: EvidenceSummary;
+}
+
+export interface IncidentsResponse {
+  incidents: IncidentSummary[];
+  nextCursor: string | null;
+}
+
+export interface DetectionRecord {
+  id: string;
+  ruleId: string;
+  evidenceLevel: EvidenceLevel;
+  description: string;
+  sourceEventIds: string[];
+}
+
+export interface CorrelationLinkRecord {
+  id: string;
+  type: 'shared_trace' | 'shared_actor' | 'shared_resource' | 'time_window' | 'cross_domain';
+  detectionIds: string[];
+  evidence: string;
+}
+
+export interface GraphNodeRecord {
+  id: string;
+  type: 'detection' | 'actor' | 'resource';
+  label: string;
+}
+
+export interface GraphEdgeRecord {
+  id: string;
+  source: string;
+  target: string;
+  evidence: string;
+}
+
+export interface AttackTimelineEntry {
+  timestamp: string;
+  domain: 'application' | 'cloud' | 'identity' | 'unknown';
+  action: string;
+  actor: string;
+  resource: string;
+  evidenceLevel: EvidenceLevel;
+  description: string;
+  eventId: string;
+}
+
+export interface AttackStoryRecord {
+  incidentId: string;
+  title: string;
+  summary: string;
+  severity: IncidentSeverity;
+  confidence: number;
+  timeline: AttackTimelineEntry[];
+  actors: string[];
+  resources: string[];
+  evidenceSummary: EvidenceSummary;
+  narrativeMarkdown: string;
+  recommendedRemediation: string[];
+}
+
+export interface IncidentDetailResponse {
+  id: string;
+  organizationId: string;
+  createdAt: string;
+  detections: DetectionRecord[];
+  links: CorrelationLinkRecord[];
+  attackGraph: {
+    incidentId: string;
+    nodes: GraphNodeRecord[];
+    edges: GraphEdgeRecord[];
+  };
+  attackStory: AttackStoryRecord;
+}
+
+async function fetchJson<T>(path: string): Promise<T | null> {
+  const apiUrl = process.env['SENTINEL_API_URL'] ?? 'http://localhost:8081';
+  const apiKey = process.env['SENTINEL_API_KEY'];
+
+  if (apiKey === undefined) {
+    return null;
+  }
+
+  try {
+    const response = await fetch(apiUrl + path, {
+      headers: { 'x-sentinel-api-key': apiKey },
+      cache: 'no-store',
+    });
+
+    if (!response.ok) {
+      return null;
+    }
+
+    return (await response.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchEvents(): Promise<EventsResponse | null> {
+  return fetchJson<EventsResponse>('/v1/events');
+}
+
+export async function fetchIncidents(): Promise<IncidentsResponse | null> {
+  return fetchJson<IncidentsResponse>('/v1/incidents');
+}
+
+export async function fetchIncidentDetail(id: string): Promise<IncidentDetailResponse | null> {
+  return fetchJson<IncidentDetailResponse>('/v1/incidents/' + encodeURIComponent(id));
+}

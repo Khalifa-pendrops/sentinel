@@ -8,4 +8,5 @@ export { countRecentEvents, countBaselineEvents } from './history.js';
 export type { CountRecentEventsParams, CountBaselineEventsParams } from './history.js';
 export { saveDetections, getRecentDetectionsAndEvents } from './detections.js';
 export type { RecentDetectionsResult } from './detections.js';
-export { saveIncident } from './incidents.js';
+export { saveIncident, listIncidents, getIncidentById } from './incidents.js';
+export type { IncidentWithDetails, ListIncidentsParams, ListIncidentsResult } from './incidents.js';

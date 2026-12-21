@@ -1,6 +1,26 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { hashApiKey } from '@sentinel/auth';
-import { findApiKeyByHash, listEvents, prisma } from '@sentinel/db';
+import { findApiKeyByHash, getIncidentById, listEvents, listIncidents, prisma } from '@sentinel/db';
+import { buildIncidentDetail, buildIncidentSummary } from './incident-view.js';
+
+async function authenticateRequest(request: FastifyRequest, reply: FastifyReply): Promise<string | null> {
+  const apiKey = request.headers['x-sentinel-api-key'];
+  if (typeof apiKey !== 'string') {
+    await reply.code(401).send({ error: 'missing api key' });
+    return null;
+  }
+
+  const salt = process.env['SENTINEL_INGESTION_API_KEY_SALT'] ?? '';
+  const hashedKey = hashApiKey(apiKey, salt);
+  const keyRecord = await findApiKeyByHash(hashedKey);
+
+  if (keyRecord === null) {
+    await reply.code(401).send({ error: 'invalid api key' });
+    return null;
+  }
+
+  return keyRecord.organizationId;
+}
 
 export function registerRoutes(app: FastifyInstance): void {
   app.get('/health', async (_request, reply) => {
@@ -13,17 +33,9 @@ export function registerRoutes(app: FastifyInstance): void {
   });
 
   app.get('/v1/events', async (request, reply) => {
-    const apiKey = request.headers['x-sentinel-api-key'];
-    if (typeof apiKey !== 'string') {
-      return reply.code(401).send({ error: 'missing api key' });
-    }
-
-    const salt = process.env['SENTINEL_INGESTION_API_KEY_SALT'] ?? '';
-    const hashedKey = hashApiKey(apiKey, salt);
-    const keyRecord = await findApiKeyByHash(hashedKey);
-
-    if (keyRecord === null) {
-      return reply.code(401).send({ error: 'invalid api key' });
+    const organizationId = await authenticateRequest(request, reply);
+    if (organizationId === null) {
+      return reply;
     }
 
     const query = request.query as Record<string, unknown>;
@@ -38,7 +50,7 @@ export function registerRoutes(app: FastifyInstance): void {
     const limit = limitRaw !== undefined && !Number.isNaN(limitRaw) ? limitRaw : undefined;
 
     const result = await listEvents({
-      organizationId: keyRecord.organizationId,
+      organizationId,
       ...(actionType !== undefined ? { actionType } : {}),
       ...(since !== undefined ? { since } : {}),
       ...(until !== undefined ? { until } : {}),
@@ -47,5 +59,48 @@ export function registerRoutes(app: FastifyInstance): void {
     });
 
     return reply.code(200).send(result);
+  });
+
+  app.get('/v1/incidents', async (request, reply) => {
+    const organizationId = await authenticateRequest(request, reply);
+    if (organizationId === null) {
+      return reply;
+    }
+
+    const query = request.query as Record<string, unknown>;
+    const cursor = typeof query['cursor'] === 'string' ? query['cursor'] : undefined;
+    const limitRaw = typeof query['limit'] === 'string' ? Number(query['limit']) : undefined;
+    const limit = limitRaw !== undefined && !Number.isNaN(limitRaw) ? limitRaw : undefined;
+
+    const result = await listIncidents({
+      organizationId,
+      ...(limit !== undefined ? { limit } : {}),
+      ...(cursor !== undefined ? { cursor } : {}),
+    });
+
+    return reply.code(200).send({
+      incidents: result.incidents.map((incident) => buildIncidentSummary(incident)),
+      nextCursor: result.nextCursor,
+    });
+  });
+
+  app.get('/v1/incidents/:id', async (request, reply) => {
+    const organizationId = await authenticateRequest(request, reply);
+    if (organizationId === null) {
+      return reply;
+    }
+
+    const params = request.params as Record<string, unknown>;
+    const incidentId = params['id'];
+    if (typeof incidentId !== 'string' || incidentId.trim().length === 0) {
+      return reply.code(400).send({ error: 'invalid incident id' });
+    }
+
+    const incident = await getIncidentById(incidentId, organizationId);
+    if (incident === null) {
+      return reply.code(404).send({ error: 'incident not found' });
+    }
+
+    return reply.code(200).send(buildIncidentDetail(incident));
   });
 }
