@@ -10,7 +10,7 @@ export const metadata = {
 export default function RootLayout({ children }: { children: ReactNode }): ReactNode {
   return (
     <html lang="en">
-      <body>
+      <body suppressHydrationWarning>
         <header className="topbar">
           <div className="topbar-inner">
             <Link href="/" className="brand">
