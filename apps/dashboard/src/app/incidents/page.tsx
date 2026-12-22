@@ -54,6 +54,7 @@ export default async function IncidentsPage(): Promise<React.JSX.Element> {
             <thead>
               <tr>
                 <th>Severity</th>
+                <th>Blast Radius</th>
                 <th>Incident</th>
                 <th>Detections</th>
                 <th>Evidence</th>
@@ -66,6 +67,20 @@ export default async function IncidentsPage(): Promise<React.JSX.Element> {
                 <tr key={incident.id}>
                   <td>
                     <span className={'badge badge-' + incident.severity}>{incident.severity}</span>
+                  </td>
+                  <td>
+                    {incident.blastRadiusScore !== undefined && incident.impactLevel !== undefined ? (
+                      <>
+                        <span className={'badge badge-' + incident.impactLevel}>{incident.blastRadiusScore}/100</span>
+                        <div className="muted" style={{ marginTop: '4px' }}>
+                          {incident.affectedDomains !== undefined && incident.affectedDomains.length > 0
+                            ? incident.affectedDomains.join(', ')
+                            : 'unknown'}
+                        </div>
+                      </>
+                    ) : (
+                      <span className="badge badge-unknown">pending api</span>
+                    )}
                   </td>
                   <td>
                     <div>

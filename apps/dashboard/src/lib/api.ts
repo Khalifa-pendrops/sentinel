@@ -15,6 +15,37 @@ export interface EventsResponse {
 
 export type EvidenceLevel = 'confirmed' | 'suspected' | 'not_detected' | 'unknown';
 export type IncidentSeverity = 'critical' | 'high' | 'medium' | 'low';
+export type ImpactLevel = 'critical' | 'high' | 'medium' | 'low' | 'unknown';
+export type ImpactDomain = 'application' | 'cloud' | 'identity';
+
+export interface ExposedCapabilityRecord {
+  category: string;
+  label: string;
+  domain: ImpactDomain;
+  evidenceLevel: EvidenceLevel;
+  supportingDetectionIds: string[];
+  rationale: string;
+}
+
+export interface AffectedAssetRecord {
+  id: string;
+  kind: 'actor' | 'service_account' | 'cloud_project' | 'cloud_service' | 'endpoint' | 'resource';
+  domain: ImpactDomain | 'unknown';
+  exposure: EvidenceLevel;
+}
+
+export interface ImpactAssessmentRecord {
+  incidentId: string;
+  impactLevel: ImpactLevel;
+  blastRadiusScore: number;
+  affectedDomains: ImpactDomain[];
+  crossDomainContainmentBroken: boolean;
+  exposedCapabilities: ExposedCapabilityRecord[];
+  affectedAssets: AffectedAssetRecord[];
+  visibilityGaps: string[];
+  summary: string;
+  recommendedPriorities: string[];
+}
 
 export interface EvidenceSummary {
   confirmed: number;
@@ -29,6 +60,10 @@ export interface IncidentSummary {
   createdAt: string;
   title: string;
   severity: IncidentSeverity;
+  impactLevel?: ImpactLevel;
+  blastRadiusScore?: number;
+  crossDomainContainmentBroken?: boolean;
+  affectedDomains?: ImpactDomain[];
   confidence: number;
   detectionCount: number;
   eventCount: number;
@@ -108,6 +143,7 @@ export interface IncidentDetailResponse {
     edges: GraphEdgeRecord[];
   };
   attackStory: AttackStoryRecord;
+  impact?: ImpactAssessmentRecord;
 }
 
 async function fetchJson<T>(path: string): Promise<T | null> {

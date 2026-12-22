@@ -50,3 +50,51 @@ export interface AttackStory {
   narrativeMarkdown: string;
   recommendedRemediation: string[];
 }
+
+export type ImpactLevel = 'critical' | 'high' | 'medium' | 'low' | 'unknown';
+export type ImpactDomain = 'application' | 'cloud' | 'identity';
+export type ImpactCategory =
+  | 'privilege_escalation'
+  | 'credential_exposure'
+  | 'service_expansion'
+  | 'sensitive_data_access'
+  | 'authentication_pressure'
+  | 'authorization_bypass_attempt'
+  | 'anomalous_surface_access';
+
+export interface ExposedCapability {
+  category: ImpactCategory;
+  label: string;
+  domain: ImpactDomain;
+  evidenceLevel: EvidenceLevel;
+  supportingDetectionIds: string[];
+  rationale: string;
+}
+
+export type AffectedAssetKind =
+  | 'actor'
+  | 'service_account'
+  | 'cloud_project'
+  | 'cloud_service'
+  | 'endpoint'
+  | 'resource';
+
+export interface AffectedAsset {
+  id: string;
+  kind: AffectedAssetKind;
+  domain: ImpactDomain | 'unknown';
+  exposure: EvidenceLevel;
+}
+
+export interface ImpactAssessment {
+  incidentId: string;
+  impactLevel: ImpactLevel;
+  blastRadiusScore: number;
+  affectedDomains: ImpactDomain[];
+  crossDomainContainmentBroken: boolean;
+  exposedCapabilities: ExposedCapability[];
+  affectedAssets: AffectedAsset[];
+  visibilityGaps: string[];
+  summary: string;
+  recommendedPriorities: string[];
+}

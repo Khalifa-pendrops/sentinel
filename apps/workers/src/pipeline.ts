@@ -7,7 +7,14 @@ import {
   type EventHistory,
 } from '@sentinel/detection-engine';
 import { correlateDetections, type CorrelatedIncident } from '@sentinel/correlation-engine';
-import { buildAttackGraph, generateAttackStory, type AttackGraph, type AttackStory } from '@sentinel/attack-graph';
+import {
+  analyzeImpact,
+  buildAttackGraph,
+  generateAttackStory,
+  type AttackGraph,
+  type AttackStory,
+  type ImpactAssessment,
+} from '@sentinel/attack-graph';
 import { redactEvent } from '@sentinel/redaction';
 import { saveDetections, saveIncident } from '@sentinel/db';
 import { logger } from '@sentinel/shared';
@@ -29,6 +36,7 @@ export interface PipelineResult {
   incidents: CorrelatedIncident[];
   graphs: AttackGraph[];
   stories: AttackStory[];
+  impacts: ImpactAssessment[];
 }
 
 function assertSingleOrganization(events: SentinelEvent[]): string {
@@ -116,5 +124,8 @@ export async function runPipeline(
   );
   logger.info('story generation stage complete', { storyCount: stories.length });
 
-  return { incidents, graphs, stories };
+  const impacts = incidents.map((incident) => analyzeImpact(incident, allEvents));
+  logger.info('impact analysis stage complete', { impactCount: impacts.length });
+
+  return { incidents, graphs, stories, impacts };
 }

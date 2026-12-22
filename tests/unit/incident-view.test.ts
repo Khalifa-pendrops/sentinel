@@ -54,6 +54,10 @@ describe('incident-view', () => {
     expect(summary.detectionCount).toBe(2);
     expect(summary.eventCount).toBe(2);
     expect(summary.evidenceSummary.confirmed).toBe(2);
+    expect(summary.impactLevel).toBe('critical');
+    expect(summary.blastRadiusScore).toBe(90);
+    expect(summary.crossDomainContainmentBroken).toBe(true);
+    expect(summary.affectedDomains).toEqual(['application', 'cloud']);
     expect(summary.actors).toContain('compromised@sentinel.internal');
     expect(summary.resources).toContain('projects/testbox-3cc16');
 
@@ -65,6 +69,8 @@ describe('incident-view', () => {
     expect(detail.attackStory.timeline).toHaveLength(2);
     expect(detail.attackStory.narrativeMarkdown).toContain('Cross-Domain Compromise');
     expect(detail.attackStory.recommendedRemediation.length).toBeGreaterThan(0);
+    expect(detail.impact.impactLevel).toBe('critical');
+    expect(detail.impact.visibilityGaps).toHaveLength(0);
   });
 
   it('preserves incident metadata and detections even when event envelopes are missing', () => {
@@ -91,5 +97,7 @@ describe('incident-view', () => {
     expect(detail.attackStory.severity).toBe('medium');
     expect(detail.attackStory.evidenceSummary.suspected).toBe(1);
     expect(detail.attackStory.timeline).toHaveLength(0);
+    expect(detail.impact.impactLevel).toBe('low');
+    expect(detail.impact.visibilityGaps.length).toBeGreaterThan(0);
   });
 });

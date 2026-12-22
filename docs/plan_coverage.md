@@ -15,7 +15,7 @@ A comparison of what is built against `Sentinel_Full_Product_Development_Plan.do
 | 4 Detection | Built | Unexpected API key creation (app and GCP), repeated auth/authz failures, unseen endpoint baseline, unexpected IAM mutation (`SetIamPolicy`), unused service activation (`EnableService`), and sensitive endpoint access (`/admin`, `/credentials`, `/.env`). |
 | 5 Correlation | Built | Stateful sliding-window correlation queries database history to correlate multi-stage attacks across batches, explicit `cross_domain` links between application and cloud, filtering unlinked detections. |
 | 6 Attack Graph | Built | Multi-domain graph generation connecting detection, actor, and resource nodes across application and cloud infrastructure. |
-| 7 Impact | Not started | |
+| 7 Impact | Built | Deterministic `analyzeImpact` blast radius scoring (0–100), exposed capability classification, affected asset inventory, cross-domain containment check, explicit visibility gaps, and prioritized response actions exposed in pipeline, API, and dashboard. |
 | 8 Attack Stories | Built | `generateAttackStory` synthesizes executive summaries, chronological attack progression tables, evidence audit breakdown, and actionable remediation guidance. |
 | 9 AI Investigator | Not started | |
 | 10 Remediation Verification | Not started | |
@@ -61,7 +61,7 @@ A comparison of what is built against `Sentinel_Full_Product_Development_Plan.do
 | 13 | AI and agentic classification | Not started | The plan says "eventually". |
 | 14 | Incident engine | Built | Incidents created with clustered detections, severity, cross-domain links, and attack stories. |
 | 15 | Attack graph | Built | Constructs detection, actor, and resource nodes with evidence-labelled edges across application and cloud domains. |
-| 16 | Impact analysis | Not started | |
+| 16 | Impact analysis | Built | `analyzeImpact` scores blast radius deterministically from confirmed/suspected capabilities and cross-domain links, surfaces explicit visibility gaps, and powers `/v1/incidents` and `/incidents/[id]`. |
 | 17 | AI investigator | Not started | |
 | 18 | Remediation recommendations and verification | Built (Narrative) | Attack story generator produces actionable remediation steps per detected attack pattern. |
 | 19 | Adaptive telemetry | Not started | |
@@ -91,7 +91,7 @@ A comparison of what is built against `Sentinel_Full_Product_Development_Plan.do
 
 | Section | Requirement | Status | Notes |
 |---|---|---|---|
-| 32 | Dashboard: overview, incidents, incident page | Minimal | A raw event table only. |
+| 32 | Dashboard: overview, incidents, incident page | Built (Basic) | Events explorer (`/`), Incidents overview (`/incidents`), and Incident Detail (`/incidents/[id]`) with timeline, attack graph, impact analysis, remediation, and markdown report. No user auth yet (uses server-side API key). |
 | 33 | Flagship scenario | Built | Verified end-to-end in automated integration test with application reconnaissance, API key creation, GCP Cloud Audit Log SetIamPolicy ingestion, cross-domain correlation, attack graph, and critical attack story. |
 | 35 | MVP non-goals | Respected | No second cloud, no ML, no extra SDK languages. |
 | 37 | Mean Time to Understand | Not started | Nothing measures it. |

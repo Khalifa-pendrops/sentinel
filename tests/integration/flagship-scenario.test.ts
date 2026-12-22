@@ -181,5 +181,15 @@ describe('Flagship Scenario: End-to-End Cross-Domain Attack Reconstruction', () 
     expect(story.narrativeMarkdown).toContain('### Immediate Remediation Actions');
     expect(story.recommendedRemediation.some((r) => r.toLowerCase().includes('revoke'))).toBe(true);
     expect(story.recommendedRemediation.some((r) => r.toLowerCase().includes('iam'))).toBe(true);
+
+    // 5. Verify Blast Radius / Impact Assessment
+    expect(stage2Result.impacts).toHaveLength(1);
+    const impact = stage2Result.impacts[0]!;
+    expect(impact.incidentId).toBe(finalIncident.id);
+    expect(impact.impactLevel).toBe('critical');
+    expect(impact.blastRadiusScore).toBe(100);
+    expect(impact.crossDomainContainmentBroken).toBe(true);
+    expect(impact.affectedDomains).toEqual(['application', 'cloud']);
+    expect(impact.visibilityGaps).toHaveLength(0);
   });
 });

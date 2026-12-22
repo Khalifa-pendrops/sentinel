@@ -24,7 +24,7 @@ export default async function IncidentDetailPage({ params }: IncidentDetailPageP
     );
   }
 
-  const { attackStory, attackGraph, links } = detail;
+  const { attackStory, attackGraph, links, impact } = detail;
   const hasCrossDomain = links.some((link) => link.type === 'cross_domain');
 
   const detectionNodes = attackGraph.nodes.filter((node) => node.type === 'detection');
@@ -78,6 +78,104 @@ export default async function IncidentDetailPage({ params }: IncidentDetailPageP
       <section className="card">
         <h2>Executive Summary</h2>
         <p style={{ margin: 0, lineHeight: 1.6, fontSize: '14px' }}>{attackStory.summary}</p>
+      </section>
+
+      <section className="card">
+        <h2>Impact Analysis (Blast Radius)</h2>
+        {impact === undefined ? (
+          <div className="notice">
+            Impact analysis data was not returned by <code>apps/api</code>. Restart <code>apps/api</code> so it loads
+            the latest build.
+          </div>
+        ) : (
+          <>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+              <div>
+                <span className={'badge badge-' + impact.impactLevel}>{impact.impactLevel} impact</span>
+                {impact.crossDomainContainmentBroken ? (
+                  <span className="badge badge-cross-domain">Containment Broken</span>
+                ) : null}
+              </div>
+              <div className="mono">
+                <strong>{impact.blastRadiusScore}</strong> / 100
+              </div>
+            </div>
+            <div className="impact-meter-track">
+              <div
+                className={'impact-meter-fill impact-fill-' + impact.impactLevel}
+                style={{ width: String(impact.blastRadiusScore) + '%' }}
+              />
+            </div>
+            <p style={{ margin: '0 0 14px 0', lineHeight: 1.6, fontSize: '14px' }}>{impact.summary}</p>
+
+            {impact.exposedCapabilities.length > 0 ? (
+              <table>
+                <thead>
+                  <tr>
+                    <th>Capability</th>
+                    <th>Domain</th>
+                    <th>Evidence</th>
+                    <th>Rationale</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {impact.exposedCapabilities.map((cap) => (
+                    <tr key={cap.category + ':' + cap.domain}>
+                      <td>
+                        <strong>{cap.label}</strong>
+                      </td>
+                      <td>
+                        <span className={'badge badge-' + cap.domain}>{cap.domain}</span>
+                      </td>
+                      <td>
+                        <span className={'badge badge-' + cap.evidenceLevel}>{cap.evidenceLevel}</span>
+                      </td>
+                      <td>{cap.rationale}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <div className="muted">No specific exposed capabilities confirmed.</div>
+            )}
+
+            {impact.affectedAssets.length > 0 ? (
+              <div style={{ marginTop: '14px' }}>
+                <div className="stat-label">Affected Assets ({impact.affectedAssets.length})</div>
+                <div className="asset-grid">
+                  {impact.affectedAssets.map((asset) => (
+                    <div key={asset.kind + ':' + asset.id} className="asset-chip">
+                      <span className={'badge badge-' + asset.domain}>{asset.kind}</span>
+                      <span className="mono">{asset.id}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            {impact.visibilityGaps.length > 0 ? (
+              <div className="gap-box">
+                <strong>Visibility Gaps (Unknown Scope)</strong>
+                <ul>
+                  {impact.visibilityGaps.map((gap, idx) => (
+                    <li key={idx}>{gap}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
+            {impact.recommendedPriorities.length > 0 ? (
+              <div style={{ marginTop: '14px' }}>
+                <div className="stat-label">Response Priorities</div>
+                <ol className="remediation-list">
+                  {impact.recommendedPriorities.map((step, idx) => (
+                    <li key={idx}>{step}</li>
+                  ))}
+                </ol>
+              </div>
+            ) : null}
+          </>
+        )}
       </section>
 
       <section className="card">
