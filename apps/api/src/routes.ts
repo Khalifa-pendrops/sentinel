@@ -1,5 +1,15 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { hashApiKey } from '@sentinel/auth';
+import {
+  authenticateDashboardUser,
+  getPermissionsForRole,
+  hashApiKey,
+  hasPermission,
+  parseDashboardUsers,
+  signSessionToken,
+  verifySessionToken,
+  type SentinelPermission,
+  type SentinelRole,
+} from '@sentinel/auth';
 import {
   findApiKeyByHash,
   getIncidentById,
@@ -18,10 +28,65 @@ import {
 } from './incident-view.js';
 import { evaluateTelemetryGaps } from './telemetry.js';
 
-async function authenticateRequest(request: FastifyRequest, reply: FastifyReply): Promise<string | null> {
+interface AuthContext {
+  organizationId: string;
+  role: SentinelRole;
+  authType: 'dashboard_session' | 'api_key';
+  sub: string;
+  email?: string;
+}
+
+function extractBearerToken(request: FastifyRequest): string | null {
+  const header = request.headers['authorization'];
+  if (typeof header !== 'string') {
+    return null;
+  }
+  const match = /^Bearer\s+(.+)$/i.exec(header.trim());
+  const token = match?.[1];
+  return token !== undefined && token.length > 0 ? token : null;
+}
+
+async function authenticateRequest(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  requiredPermission: SentinelPermission,
+): Promise<AuthContext | null> {
+  const bearerToken = extractBearerToken(request);
+  if (bearerToken !== null) {
+    const secret = process.env['SENTINEL_AUTH_SECRET'] ?? '';
+    const session = verifySessionToken(bearerToken, secret);
+    if (session === null) {
+      await reply.code(401).send({ error: 'invalid or expired session token' });
+      return null;
+    }
+
+    if (!hasPermission(session.role, requiredPermission)) {
+      await reply.code(403).send({
+        error: 'insufficient permissions',
+        role: session.role,
+        requiredPermission,
+      });
+      return null;
+    }
+
+    return {
+      organizationId: session.organizationId,
+      role: session.role,
+      authType: 'dashboard_session',
+      sub: session.sub,
+      email: session.email,
+    };
+  }
+
+  const allowApiKeyFallback = process.env['ALLOW_API_KEY_READ_FALLBACK'] !== 'false';
+  if (!allowApiKeyFallback) {
+    await reply.code(401).send({ error: 'dashboard session token required' });
+    return null;
+  }
+
   const apiKey = request.headers['x-sentinel-api-key'];
   if (typeof apiKey !== 'string') {
-    await reply.code(401).send({ error: 'missing api key' });
+    await reply.code(401).send({ error: 'missing authentication credentials' });
     return null;
   }
 
@@ -34,7 +99,12 @@ async function authenticateRequest(request: FastifyRequest, reply: FastifyReply)
     return null;
   }
 
-  return keyRecord.organizationId;
+  return {
+    organizationId: keyRecord.organizationId,
+    role: 'responder',
+    authType: 'api_key',
+    sub: keyRecord.hashedKey,
+  };
 }
 
 export function registerRoutes(app: FastifyInstance): void {
@@ -47,9 +117,76 @@ export function registerRoutes(app: FastifyInstance): void {
     }
   });
 
+  app.post('/v1/auth/login', async (request, reply) => {
+    const secret = process.env['SENTINEL_AUTH_SECRET'] ?? '';
+    const users = parseDashboardUsers(process.env['SENTINEL_DASHBOARD_USERS']);
+    if (secret.trim().length === 0 || users.length === 0) {
+      return reply.code(503).send({
+        error: 'dashboard authentication is not configured (set SENTINEL_AUTH_SECRET and SENTINEL_DASHBOARD_USERS)',
+      });
+    }
+
+    const body = request.body as Record<string, unknown> | null | undefined;
+    const email = typeof body === 'object' && body !== null ? body['email'] : undefined;
+    const password = typeof body === 'object' && body !== null ? body['password'] : undefined;
+
+    if (typeof email !== 'string' || typeof password !== 'string' || email.trim().length === 0 || password.length === 0) {
+      return reply.code(400).send({ error: 'email and password are required' });
+    }
+
+    const user = authenticateDashboardUser(users, email, password);
+    if (user === null) {
+      return reply.code(401).send({ error: 'invalid email or password' });
+    }
+
+    const { token, payload } = signSessionToken(
+      {
+        sub: user.sub,
+        email: user.email,
+        role: user.role,
+        organizationId: user.organizationId,
+      },
+      secret,
+    );
+
+    return reply.code(200).send({
+      token,
+      expiresAt: new Date(payload.exp * 1000).toISOString(),
+      user: {
+        sub: user.sub,
+        email: user.email,
+        role: user.role,
+        organizationId: user.organizationId,
+      },
+      permissions: getPermissionsForRole(user.role),
+    });
+  });
+
+  app.get('/v1/auth/me', async (request, reply) => {
+    const bearerToken = extractBearerToken(request);
+    if (bearerToken === null) {
+      return reply.code(401).send({ error: 'missing session token' });
+    }
+    const secret = process.env['SENTINEL_AUTH_SECRET'] ?? '';
+    const session = verifySessionToken(bearerToken, secret);
+    if (session === null) {
+      return reply.code(401).send({ error: 'invalid or expired session token' });
+    }
+
+    return reply.code(200).send({
+      user: {
+        sub: session.sub,
+        email: session.email,
+        role: session.role,
+        organizationId: session.organizationId,
+      },
+      permissions: getPermissionsForRole(session.role),
+    });
+  });
+
   app.get('/v1/events', async (request, reply) => {
-    const organizationId = await authenticateRequest(request, reply);
-    if (organizationId === null) {
+    const auth = await authenticateRequest(request, reply, 'events:read');
+    if (auth === null) {
       return reply;
     }
 
@@ -65,7 +202,7 @@ export function registerRoutes(app: FastifyInstance): void {
     const limit = limitRaw !== undefined && !Number.isNaN(limitRaw) ? limitRaw : undefined;
 
     const result = await listEvents({
-      organizationId,
+      organizationId: auth.organizationId,
       ...(actionType !== undefined ? { actionType } : {}),
       ...(since !== undefined ? { since } : {}),
       ...(until !== undefined ? { until } : {}),
@@ -77,8 +214,8 @@ export function registerRoutes(app: FastifyInstance): void {
   });
 
   app.get('/v1/incidents', async (request, reply) => {
-    const organizationId = await authenticateRequest(request, reply);
-    if (organizationId === null) {
+    const auth = await authenticateRequest(request, reply, 'incidents:read');
+    if (auth === null) {
       return reply;
     }
 
@@ -88,7 +225,7 @@ export function registerRoutes(app: FastifyInstance): void {
     const limit = limitRaw !== undefined && !Number.isNaN(limitRaw) ? limitRaw : undefined;
 
     const result = await listIncidents({
-      organizationId,
+      organizationId: auth.organizationId,
       ...(limit !== undefined ? { limit } : {}),
       ...(cursor !== undefined ? { cursor } : {}),
     });
@@ -100,8 +237,8 @@ export function registerRoutes(app: FastifyInstance): void {
   });
 
   app.get('/v1/incidents/:id', async (request, reply) => {
-    const organizationId = await authenticateRequest(request, reply);
-    if (organizationId === null) {
+    const auth = await authenticateRequest(request, reply, 'incidents:read');
+    if (auth === null) {
       return reply;
     }
 
@@ -111,7 +248,7 @@ export function registerRoutes(app: FastifyInstance): void {
       return reply.code(400).send({ error: 'invalid incident id' });
     }
 
-    const incident = await getIncidentById(incidentId, organizationId);
+    const incident = await getIncidentById(incidentId, auth.organizationId);
     if (incident === null) {
       return reply.code(404).send({ error: 'incident not found' });
     }
@@ -120,8 +257,8 @@ export function registerRoutes(app: FastifyInstance): void {
   });
 
   app.post('/v1/incidents/:id/investigate', async (request, reply) => {
-    const organizationId = await authenticateRequest(request, reply);
-    if (organizationId === null) {
+    const auth = await authenticateRequest(request, reply, 'incidents:investigate');
+    if (auth === null) {
       return reply;
     }
 
@@ -140,7 +277,7 @@ export function registerRoutes(app: FastifyInstance): void {
       return reply.code(400).send({ error: 'question must be 500 characters or fewer' });
     }
 
-    const incident = await getIncidentById(incidentId, organizationId);
+    const incident = await getIncidentById(incidentId, auth.organizationId);
     if (incident === null) {
       return reply.code(404).send({ error: 'incident not found' });
     }
@@ -150,8 +287,8 @@ export function registerRoutes(app: FastifyInstance): void {
   });
 
   app.get('/v1/incidents/:id/remediation', async (request, reply) => {
-    const organizationId = await authenticateRequest(request, reply);
-    if (organizationId === null) {
+    const auth = await authenticateRequest(request, reply, 'remediation:read');
+    if (auth === null) {
       return reply;
     }
 
@@ -161,19 +298,19 @@ export function registerRoutes(app: FastifyInstance): void {
       return reply.code(400).send({ error: 'invalid incident id' });
     }
 
-    const incident = await getIncidentById(incidentId, organizationId);
+    const incident = await getIncidentById(incidentId, auth.organizationId);
     if (incident === null) {
       return reply.code(404).send({ error: 'incident not found' });
     }
 
     const cutoff = getIncidentRemediationCutoff(incident);
-    const postIncidentEvents = await listEventsSince(organizationId, cutoff, 200);
+    const postIncidentEvents = await listEventsSince(auth.organizationId, cutoff, 200);
     return reply.code(200).send(buildRemediationReport(incident, postIncidentEvents));
   });
 
   app.get('/v1/telemetry/gaps', async (request, reply) => {
-    const organizationId = await authenticateRequest(request, reply);
-    if (organizationId === null) {
+    const auth = await authenticateRequest(request, reply, 'telemetry:read');
+    if (auth === null) {
       return reply;
     }
 
@@ -184,7 +321,7 @@ export function registerRoutes(app: FastifyInstance): void {
         ? staleMinutesRaw * 60 * 1000
         : undefined;
 
-    const freshness = await getTelemetryFreshness(organizationId);
+    const freshness = await getTelemetryFreshness(auth.organizationId);
     return reply
       .code(200)
       .send(evaluateTelemetryGaps(freshness, staleThresholdMs !== undefined ? { staleThresholdMs } : undefined));

@@ -80,7 +80,7 @@ A comparison of what is built against `Sentinel_Full_Product_Development_Plan.do
 | 26 | Organization id on every tenant-owned record | Partial | Events, incidents and API keys carry it. Detections do not; it is only reachable through their event. |
 | 26 | Derive tenant from authenticated context | Partial | The server rejects a mismatched client-supplied id, but the SDK still has to send one (see deviations). |
 | 26 | Isolation at API, database, queue, worker | Partial | API scoping and a worker guard exist. No row-level security. One shared topic. |
-| 26 | Roles; separate SDK and dashboard credentials; audit of admin actions | Not started | The dashboard calls the API with an ingestion key. There is no user authentication. |
+| 26 | Roles; separate SDK and dashboard credentials; audit of admin actions | Partial | Separate dashboard authentication (`POST /v1/auth/login`, `GET /v1/auth/me`, `HttpOnly` session cookies), `scrypt` passwords, and RBAC (`viewer` / `responder` / `admin`) built. Admin action audit log remains post-MVP. |
 | 27 | Cloud Run, Pub/Sub, managed Postgres, Terraform | Partial | Docker images built. Terraform defined and never applied. Postgres is Supabase. Pub/Sub is the local emulator. Cloud Storage and Secret Manager unused. |
 | 28 | Technology stack | Built | Fastify, Next.js, Postgres with Prisma, Pub/Sub, Docker. No OpenTelemetry. |
 | 29 | Repository structure | Built | Matches, plus `examples/`. The `docs/` folders hold nothing as far as I know. |

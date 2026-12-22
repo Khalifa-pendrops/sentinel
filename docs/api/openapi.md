@@ -1,12 +1,25 @@
 # Sentinel API Specification
 
-All authenticated endpoints require header:
+## Authentication
 
-```http
-x-sentinel-api-key: sk_...
-```
+- **Ingestion (`apps/ingestion`)**: requires `x-sentinel-api-key: sk_...`.
+- **Dashboard & Query API (`apps/api`)**: accepts either:
+  - `Authorization: Bearer <sessionToken>` (preferred — issued by `POST /v1/auth/login`, enforces RBAC: `viewer` / `responder` / `admin`), or
+  - `x-sentinel-api-key: sk_...` when `ALLOW_API_KEY_READ_FALLBACK` is not set to `false`.
 
-Tenant context (`organizationId`) is always derived from the authenticated key record.
+Tenant context (`organizationId`) is always derived from the authenticated credential.
+
+### `POST /v1/auth/login`
+Authenticates a configured dashboard user (`SENTINEL_DASHBOARD_USERS`, `scrypt` hashed passwords) and issues an HMAC-SHA256 signed session token (`SENTINEL_AUTH_SECRET`).
+- **Body**: `{ "email": string, "password": string }`
+- **200**: `{ token, expiresAt, user: { sub, email, role, organizationId }, permissions[] }`
+- **401**: invalid email or password
+- **503**: dashboard auth env vars not configured
+
+### `GET /v1/auth/me`
+Returns the active dashboard session user and granted permissions. Strictly requires `Authorization: Bearer <sessionToken>`.
+- **200**: `{ user: { sub, email, role, organizationId }, permissions[] }`
+- **401**: missing, invalid, or expired token
 
 ---
 

@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { InvestigatorPanel } from '../../../components/InvestigatorPanel';
 import { RemediationPanel } from '../../../components/RemediationPanel';
 import { fetchIncidentDetail, fetchIncidentRemediation } from '../../../lib/api';
+import { fetchCurrentSession } from '../../../lib/session';
 
 interface IncidentDetailPageProps {
   params: Promise<{ id: string }>;
@@ -9,7 +10,12 @@ interface IncidentDetailPageProps {
 
 export default async function IncidentDetailPage({ params }: IncidentDetailPageProps): Promise<React.JSX.Element> {
   const { id } = await params;
-  const [detail, remediation] = await Promise.all([fetchIncidentDetail(id), fetchIncidentRemediation(id)]);
+  const [detail, remediation, session] = await Promise.all([
+    fetchIncidentDetail(id),
+    fetchIncidentRemediation(id),
+    fetchCurrentSession(),
+  ]);
+  const canInvestigate = session === null ? true : session.permissions.includes('incidents:investigate');
 
   if (detail === null) {
     return (
@@ -300,7 +306,7 @@ export default async function IncidentDetailPage({ params }: IncidentDetailPageP
         <pre className="markdown-pre">{attackStory.narrativeMarkdown}</pre>
       </section>
 
-      <InvestigatorPanel incidentId={detail.id} />
+      <InvestigatorPanel incidentId={detail.id} canInvestigate={canInvestigate} />
     </main>
   );
 }

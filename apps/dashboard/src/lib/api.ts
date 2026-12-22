@@ -1,3 +1,5 @@
+import { buildUpstreamAuthHeaders } from './session';
+
 export interface SentinelEventRow {
   id: string;
   organizationId: string;
@@ -148,15 +150,15 @@ export interface IncidentDetailResponse {
 
 async function fetchJson<T>(path: string): Promise<T | null> {
   const apiUrl = process.env['SENTINEL_API_URL'] ?? 'http://localhost:8081';
-  const apiKey = process.env['SENTINEL_API_KEY'];
+  const headers = await buildUpstreamAuthHeaders(false);
 
-  if (apiKey === undefined) {
+  if (headers === null) {
     return null;
   }
 
   try {
     const response = await fetch(apiUrl + path, {
-      headers: { 'x-sentinel-api-key': apiKey },
+      headers,
       cache: 'no-store',
     });
 

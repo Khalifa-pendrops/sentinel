@@ -32,7 +32,13 @@ const STARTER_QUESTIONS = [
   'What should we remediate first?',
 ];
 
-export function InvestigatorPanel({ incidentId }: { incidentId: string }): React.JSX.Element {
+export function InvestigatorPanel({
+  incidentId,
+  canInvestigate = true,
+}: {
+  incidentId: string;
+  canInvestigate?: boolean;
+}): React.JSX.Element {
   const [question, setQuestion] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -83,38 +89,47 @@ export function InvestigatorPanel({ incidentId }: { incidentId: string }): React
         Unverified claims are explicitly reported as <strong>unknown</strong>.
       </p>
 
-      <div className="chip-row">
-        {STARTER_QUESTIONS.map((item) => (
-          <button
-            key={item}
-            type="button"
-            className="prompt-chip"
-            disabled={loading}
-            onClick={(): void => {
-              void askQuestion(item);
-            }}
-          >
-            {item}
-          </button>
-        ))}
-      </div>
+      {!canInvestigate ? (
+        <div className="notice" style={{ marginBottom: '12px' }}>
+          Read-only <strong>viewer</strong> role — a <strong>responder</strong> or <strong>admin</strong> account is
+          required to run AI investigations.
+        </div>
+      ) : (
+        <>
+          <div className="chip-row">
+            {STARTER_QUESTIONS.map((item) => (
+              <button
+                key={item}
+                type="button"
+                className="prompt-chip"
+                disabled={loading}
+                onClick={(): void => {
+                  void askQuestion(item);
+                }}
+              >
+                {item}
+              </button>
+            ))}
+          </div>
 
-      <form onSubmit={handleSubmit} className="investigator-form">
-        <input
-          type="text"
-          className="investigator-input"
-          placeholder="Ask about actors, timeline, blast radius, correlation links, gaps, or remediation..."
-          value={question}
-          maxLength={500}
-          disabled={loading}
-          onChange={(e): void => {
-            setQuestion(e.target.value);
-          }}
-        />
-        <button type="submit" className="investigator-button" disabled={loading || question.trim().length === 0}>
-          {loading ? 'Investigating...' : 'Ask'}
-        </button>
-      </form>
+          <form onSubmit={handleSubmit} className="investigator-form">
+            <input
+              type="text"
+              className="investigator-input"
+              placeholder="Ask about actors, timeline, blast radius, correlation links, gaps, or remediation..."
+              value={question}
+              maxLength={500}
+              disabled={loading}
+              onChange={(e): void => {
+                setQuestion(e.target.value);
+              }}
+            />
+            <button type="submit" className="investigator-button" disabled={loading || question.trim().length === 0}>
+              {loading ? 'Investigating...' : 'Ask'}
+            </button>
+          </form>
+        </>
+      )}
 
       {error !== null ? (
         <div className="gap-box" style={{ borderColor: '#7f1d2d', background: '#3b1219', color: '#ff8e9e' }}>

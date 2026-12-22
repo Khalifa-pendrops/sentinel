@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { buildUpstreamAuthHeaders } from '../../../../../lib/session';
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -6,10 +7,10 @@ interface RouteContext {
 
 export async function POST(request: Request, context: RouteContext): Promise<NextResponse> {
   const apiUrl = process.env['SENTINEL_API_URL'] ?? 'http://localhost:8081';
-  const apiKey = process.env['SENTINEL_API_KEY'];
+  const headers = await buildUpstreamAuthHeaders(true);
 
-  if (apiKey === undefined) {
-    return NextResponse.json({ error: 'SENTINEL_API_KEY is not configured on dashboard server' }, { status: 500 });
+  if (headers === null) {
+    return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
   }
 
   let body: unknown;
@@ -24,10 +25,7 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
   try {
     const upstream = await fetch(apiUrl + '/v1/incidents/' + encodeURIComponent(id) + '/investigate', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-sentinel-api-key': apiKey,
-      },
+      headers,
       body: JSON.stringify(body),
       cache: 'no-store',
     });
