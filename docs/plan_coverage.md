@@ -17,8 +17,8 @@ A comparison of what is built against `Sentinel_Full_Product_Development_Plan.do
 | 6 Attack Graph | Built | Multi-domain graph generation connecting detection, actor, and resource nodes across application and cloud infrastructure. |
 | 7 Impact | Built | Deterministic `analyzeImpact` blast radius scoring (0–100), exposed capability classification, affected asset inventory, cross-domain containment check, explicit visibility gaps, and prioritized response actions exposed in pipeline, API, and dashboard. |
 | 8 Attack Stories | Built | `generateAttackStory` synthesizes executive summaries, chronological attack progression tables, evidence audit breakdown, and actionable remediation guidance. |
-| 9 AI Investigator | Not started | |
-| 10 Remediation Verification | Not started | |
+| 9 AI Investigator | Built | Evidence-grounded `investigateIncident` engine with citation allowlist validation, optional Gemini provider (`GEMINI_API_KEY`), automatic deterministic offline fallback, `POST /v1/incidents/:id/investigate`, server-side dashboard proxy, and interactive `InvestigatorPanel` on `/incidents/[id]`. |
+| 10 Remediation Verification | Built | Post-incident telemetry verification (`verifyRemediation`) distinguishing `verified`, `regressed`, `pending`, and `unknown` (never falsely verifying silent domains), exposed via `GET /v1/incidents/:id/remediation`, server-side proxy, and live `RemediationPanel` on `/incidents/[id]`. |
 
 ## 2. Section by section
 
@@ -62,8 +62,8 @@ A comparison of what is built against `Sentinel_Full_Product_Development_Plan.do
 | 14 | Incident engine | Built | Incidents created with clustered detections, severity, cross-domain links, and attack stories. |
 | 15 | Attack graph | Built | Constructs detection, actor, and resource nodes with evidence-labelled edges across application and cloud domains. |
 | 16 | Impact analysis | Built | `analyzeImpact` scores blast radius deterministically from confirmed/suspected capabilities and cross-domain links, surfaces explicit visibility gaps, and powers `/v1/incidents` and `/incidents/[id]`. |
-| 17 | AI investigator | Not started | |
-| 18 | Remediation recommendations and verification | Built (Narrative) | Attack story generator produces actionable remediation steps per detected attack pattern. |
+| 17 | AI investigator | Built | Strictly grounded in `EvidenceBundle` (facts, citations, blast radius, visibility gaps). Validates/strips fabricated citations, marks `deterministic` vs `llm` mode explicitly, and returns `unknown` for unsupported claims. |
+| 18 | Remediation recommendations and verification | Built | Attack story produces actionable remediation steps; `verifyRemediation` evaluates post-incident telemetry to mark each check `verified`, `regressed`, `pending`, or `unknown` with evidence citations. |
 | 19 | Adaptive telemetry | Not started | |
 | 20 | Telemetry gaps | Not started | Nothing reports that an SDK has gone quiet. |
 | 21 | Self-monitoring | Not started | Structured logs only. |

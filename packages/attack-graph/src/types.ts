@@ -98,3 +98,86 @@ export interface ImpactAssessment {
   summary: string;
   recommendedPriorities: string[];
 }
+
+export type InvestigationMode = 'deterministic' | 'llm';
+export type InvestigationConfidence = 'confirmed' | 'suspected' | 'unknown';
+export type InvestigationClaimTier = 'evidence' | 'derived_fact' | 'inference';
+
+export interface EvidenceFact {
+  id: string;
+  kind: 'detection' | 'link' | 'capability' | 'asset';
+  evidenceLevel: EvidenceLevel;
+  statement: string;
+  sourceIds: string[];
+}
+
+export interface EvidenceBundle {
+  incidentId: string;
+  title: string;
+  severity: AttackStory['severity'];
+  impactLevel: ImpactLevel;
+  blastRadiusScore: number;
+  crossDomainContainmentBroken: boolean;
+  actors: string[];
+  resources: string[];
+  timeline: AttackTimelineEntry[];
+  facts: EvidenceFact[];
+  visibilityGaps: string[];
+  recommendedPriorities: string[];
+  allowedCitations: string[];
+}
+
+export interface InvestigationClaim {
+  statement: string;
+  tier: InvestigationClaimTier;
+  evidenceLevel: EvidenceLevel;
+  citations: string[];
+}
+
+export interface InvestigationResponse {
+  incidentId: string;
+  question: string;
+  mode: InvestigationMode;
+  confidence: InvestigationConfidence;
+  answer: string;
+  claims: InvestigationClaim[];
+  visibilityGaps: string[];
+  followUpQuestions: string[];
+  providerNote?: string;
+}
+
+export interface InvestigatorProvider {
+  name: string;
+  answer(bundle: EvidenceBundle, question: string): Promise<InvestigationResponse>;
+}
+
+export type RemediationCheckStatus = 'verified' | 'regressed' | 'pending' | 'unknown';
+export type RemediationCheckKind =
+  | 'actor_containment'
+  | 'iam_binding_stability'
+  | 'api_key_activity'
+  | 'sensitive_endpoint_access'
+  | 'service_activation';
+
+export interface RemediationCheck {
+  id: string;
+  kind: RemediationCheckKind;
+  title: string;
+  domain: ImpactDomain;
+  status: RemediationCheckStatus;
+  rationale: string;
+  evidenceEventIds: string[];
+  observedDomainEvents: number;
+  matchingRecurrenceCount: number;
+}
+
+export interface RemediationVerificationReport {
+  incidentId: string;
+  overallStatus: RemediationCheckStatus;
+  checkedAt: string;
+  incidentEndedAt: string;
+  observationWindowMs: number;
+  postIncidentEventCount: number;
+  checks: RemediationCheck[];
+  summary: string;
+}

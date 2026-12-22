@@ -214,6 +214,24 @@ th {
   border-color: #46326b;
 }
 
+.badge-verified {
+  background: #112d22;
+  color: #6ee7b7;
+  border-color: #1f6448;
+}
+
+.badge-regressed {
+  background: #3b1219;
+  color: #ff8e9e;
+  border-color: #7f1d2d;
+}
+
+.badge-pending {
+  background: #332c0f;
+  color: #fde68a;
+  border-color: #6b5b16;
+}
+
 .badge-cloud {
   background: #10253a;
   color: #7dd3fc;
@@ -384,4 +402,101 @@ th {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+}
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.prompt-chip {
+  background: #161e2d;
+  border: 1px solid #2b364c;
+  color: #cdd6e8;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.prompt-chip:hover:not(:disabled) {
+  border-color: #7ab7ff;
+  color: #ffffff;
+}
+
+.prompt-chip:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.investigator-form {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.investigator-input {
+  flex: 1;
+  background: #0b0f17;
+  border: 1px solid #2b364c;
+  border-radius: 6px;
+  padding: 9px 12px;
+  color: #f1f4fa;
+  font-size: 14px;
+}
+
+.investigator-input:focus {
+  outline: none;
+  border-color: #7ab7ff;
+}
+
+.investigator-button {
+  background: #2563eb;
+  border: 1px solid #3b82f6;
+  border-radius: 6px;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 9px 18px;
+  cursor: pointer;
+}
+
+.investigator-button:hover:not(:disabled) {
+  background: #1d4ed8;
+}
+
+.investigator-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.investigation-card {
+  background: #0d121b;
+  border: 1px solid #1f2736;
+  border-radius: 8px;
+  padding: 14px 16px;
+  margin-top: 12px;
+}
+
+.investigation-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.claims-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.claim-item {
+  background: #121926;
+  border: 1px solid #222d42;
+  border-radius: 6px;
+  padding: 10px 12px;
 }

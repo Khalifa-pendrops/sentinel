@@ -83,3 +83,30 @@ export async function listEvents(params: ListEventsParams): Promise<ListEventsRe
 
   return { events: page, nextCursor };
 }
+
+export async function listEventsSince(
+  organizationId: string,
+  since: Date,
+  limit = 200,
+): Promise<SentinelEvent[]> {
+  const cappedLimit = limit > 0 && limit <= 500 ? limit : 200;
+  const rows = await prisma.event.findMany({
+    where: {
+      organizationId,
+      timestamp: { gt: since },
+    },
+    select: {
+      envelope: true,
+    },
+    orderBy: { timestamp: 'desc' },
+    take: cappedLimit,
+  });
+
+  const events: SentinelEvent[] = [];
+  for (const row of rows) {
+    if (row.envelope !== null && row.envelope !== undefined) {
+      events.push(row.envelope as unknown as SentinelEvent);
+    }
+  }
+  return events;
+}

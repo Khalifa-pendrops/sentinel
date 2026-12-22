@@ -1,5 +1,7 @@
 import Link from 'next/link';
-import { fetchIncidentDetail } from '../../../lib/api';
+import { InvestigatorPanel } from '../../../components/InvestigatorPanel';
+import { RemediationPanel } from '../../../components/RemediationPanel';
+import { fetchIncidentDetail, fetchIncidentRemediation } from '../../../lib/api';
 
 interface IncidentDetailPageProps {
   params: Promise<{ id: string }>;
@@ -7,7 +9,7 @@ interface IncidentDetailPageProps {
 
 export default async function IncidentDetailPage({ params }: IncidentDetailPageProps): Promise<React.JSX.Element> {
   const { id } = await params;
-  const detail = await fetchIncidentDetail(id);
+  const [detail, remediation] = await Promise.all([fetchIncidentDetail(id), fetchIncidentRemediation(id)]);
 
   if (detail === null) {
     return (
@@ -291,10 +293,14 @@ export default async function IncidentDetailPage({ params }: IncidentDetailPageP
         </ul>
       </section>
 
+      <RemediationPanel incidentId={detail.id} initialReport={remediation} />
+
       <section className="card">
         <h2>Incident Report (Markdown)</h2>
         <pre className="markdown-pre">{attackStory.narrativeMarkdown}</pre>
       </section>
+
+      <InvestigatorPanel incidentId={detail.id} />
     </main>
   );
 }

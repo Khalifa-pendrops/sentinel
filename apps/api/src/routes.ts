@@ -1,7 +1,13 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { hashApiKey } from '@sentinel/auth';
-import { findApiKeyByHash, getIncidentById, listEvents, listIncidents, prisma } from '@sentinel/db';
-import { buildIncidentDetail, buildIncidentSummary } from './incident-view.js';
+import { findApiKeyByHash, getIncidentById, listEvents, listEventsSince, listIncidents, prisma } from '@sentinel/db';
+import {
+  buildIncidentDetail,
+  buildIncidentSummary,
+  buildRemediationReport,
+  getIncidentRemediationCutoff,
+  investigateIncidentRecord,
+} from './incident-view.js';
 
 async function authenticateRequest(request: FastifyRequest, reply: FastifyReply): Promise<string | null> {
   const apiKey = request.headers['x-sentinel-api-key'];
@@ -102,5 +108,57 @@ export function registerRoutes(app: FastifyInstance): void {
     }
 
     return reply.code(200).send(buildIncidentDetail(incident));
+  });
+
+  app.post('/v1/incidents/:id/investigate', async (request, reply) => {
+    const organizationId = await authenticateRequest(request, reply);
+    if (organizationId === null) {
+      return reply;
+    }
+
+    const params = request.params as Record<string, unknown>;
+    const incidentId = params['id'];
+    if (typeof incidentId !== 'string' || incidentId.trim().length === 0) {
+      return reply.code(400).send({ error: 'invalid incident id' });
+    }
+
+    const body = request.body as Record<string, unknown> | null | undefined;
+    const question = typeof body === 'object' && body !== null ? body['question'] : undefined;
+    if (typeof question !== 'string' || question.trim().length === 0) {
+      return reply.code(400).send({ error: 'question must be a non-empty string' });
+    }
+    if (question.trim().length > 500) {
+      return reply.code(400).send({ error: 'question must be 500 characters or fewer' });
+    }
+
+    const incident = await getIncidentById(incidentId, organizationId);
+    if (incident === null) {
+      return reply.code(404).send({ error: 'incident not found' });
+    }
+
+    const result = await investigateIncidentRecord(incident, question.trim());
+    return reply.code(200).send(result);
+  });
+
+  app.get('/v1/incidents/:id/remediation', async (request, reply) => {
+    const organizationId = await authenticateRequest(request, reply);
+    if (organizationId === null) {
+      return reply;
+    }
+
+    const params = request.params as Record<string, unknown>;
+    const incidentId = params['id'];
+    if (typeof incidentId !== 'string' || incidentId.trim().length === 0) {
+      return reply.code(400).send({ error: 'invalid incident id' });
+    }
+
+    const incident = await getIncidentById(incidentId, organizationId);
+    if (incident === null) {
+      return reply.code(404).send({ error: 'incident not found' });
+    }
+
+    const cutoff = getIncidentRemediationCutoff(incident);
+    const postIncidentEvents = await listEventsSince(organizationId, cutoff, 200);
+    return reply.code(200).send(buildRemediationReport(incident, postIncidentEvents));
   });
 }

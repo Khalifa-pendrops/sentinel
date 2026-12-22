@@ -178,6 +178,35 @@ export async function fetchIncidents(): Promise<IncidentsResponse | null> {
   return fetchJson<IncidentsResponse>('/v1/incidents');
 }
 
+export type RemediationCheckStatus = 'verified' | 'regressed' | 'pending' | 'unknown';
+
+export interface RemediationCheckRecord {
+  id: string;
+  kind: string;
+  title: string;
+  domain: ImpactDomain;
+  status: RemediationCheckStatus;
+  rationale: string;
+  evidenceEventIds: string[];
+  observedDomainEvents: number;
+  matchingRecurrenceCount: number;
+}
+
+export interface RemediationVerificationResponse {
+  incidentId: string;
+  overallStatus: RemediationCheckStatus;
+  checkedAt: string;
+  incidentEndedAt: string;
+  observationWindowMs: number;
+  postIncidentEventCount: number;
+  checks: RemediationCheckRecord[];
+  summary: string;
+}
+
 export async function fetchIncidentDetail(id: string): Promise<IncidentDetailResponse | null> {
   return fetchJson<IncidentDetailResponse>('/v1/incidents/' + encodeURIComponent(id));
+}
+
+export async function fetchIncidentRemediation(id: string): Promise<RemediationVerificationResponse | null> {
+  return fetchJson<RemediationVerificationResponse>('/v1/incidents/' + encodeURIComponent(id) + '/remediation');
 }

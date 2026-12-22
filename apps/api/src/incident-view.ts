@@ -1,15 +1,24 @@
 import {
   analyzeImpact,
   buildAttackGraph,
+  createGeminiInvestigatorProvider,
   generateAttackStory,
+  investigateIncident,
+  resolveIncidentEndedAt,
+  verifyRemediation,
   type AttackGraph,
   type AttackStory,
   type ImpactAssessment,
   type ImpactDomain,
   type ImpactLevel,
+  type InvestigationResponse,
+  type InvestigatorProvider,
+  type RemediationVerificationReport,
+  type VerifyRemediationOptions,
 } from '@sentinel/attack-graph';
 import { correlateDetections, type CorrelatedIncident, type CorrelationLink } from '@sentinel/correlation-engine';
 import type { IncidentWithDetails } from '@sentinel/db';
+import type { SentinelEvent } from '@sentinel/event-schema';
 
 export interface IncidentSummary {
   id: string;
@@ -98,4 +107,51 @@ export function buildIncidentDetail(record: IncidentWithDetails): IncidentDetail
     attackStory: story,
     impact,
   };
+}
+
+function resolveConfiguredProvider(): InvestigatorProvider | undefined {
+  const apiKey = process.env['GEMINI_API_KEY'] ?? process.env['SENTINEL_INVESTIGATOR_API_KEY'];
+  if (apiKey === undefined || apiKey.trim().length === 0) {
+    return undefined;
+  }
+  const model = process.env['SENTINEL_INVESTIGATOR_MODEL'];
+  return createGeminiInvestigatorProvider({
+    apiKey: apiKey.trim(),
+    ...(model !== undefined && model.trim().length > 0 ? { model: model.trim() } : {}),
+  });
+}
+
+export async function investigateIncidentRecord(
+  record: IncidentWithDetails,
+  question: string,
+  provider?: InvestigatorProvider,
+): Promise<InvestigationResponse> {
+  const { correlated, graph, story, impact } = reconstructCorrelatedIncident(record);
+  return investigateIncident(
+    {
+      incident: correlated,
+      events: record.events,
+      graph,
+      story,
+      impact,
+      question,
+    },
+    provider ?? resolveConfiguredProvider(),
+  );
+}
+
+export function getIncidentRemediationCutoff(record: IncidentWithDetails): Date {
+  return resolveIncidentEndedAt(record.events, record.createdAt);
+}
+
+export function buildRemediationReport(
+  record: IncidentWithDetails,
+  postIncidentEvents: SentinelEvent[],
+  options?: VerifyRemediationOptions,
+): RemediationVerificationReport {
+  const { correlated } = reconstructCorrelatedIncident(record);
+  return verifyRemediation(correlated, record.events, postIncidentEvents, {
+    incidentFallbackTime: record.createdAt,
+    ...options,
+  });
 }
