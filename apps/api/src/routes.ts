@@ -1,6 +1,14 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { hashApiKey } from '@sentinel/auth';
-import { findApiKeyByHash, getIncidentById, listEvents, listEventsSince, listIncidents, prisma } from '@sentinel/db';
+import {
+  findApiKeyByHash,
+  getIncidentById,
+  getTelemetryFreshness,
+  listEvents,
+  listEventsSince,
+  listIncidents,
+  prisma,
+} from '@sentinel/db';
 import {
   buildIncidentDetail,
   buildIncidentSummary,
@@ -8,6 +16,7 @@ import {
   getIncidentRemediationCutoff,
   investigateIncidentRecord,
 } from './incident-view.js';
+import { evaluateTelemetryGaps } from './telemetry.js';
 
 async function authenticateRequest(request: FastifyRequest, reply: FastifyReply): Promise<string | null> {
   const apiKey = request.headers['x-sentinel-api-key'];
@@ -160,5 +169,24 @@ export function registerRoutes(app: FastifyInstance): void {
     const cutoff = getIncidentRemediationCutoff(incident);
     const postIncidentEvents = await listEventsSince(organizationId, cutoff, 200);
     return reply.code(200).send(buildRemediationReport(incident, postIncidentEvents));
+  });
+
+  app.get('/v1/telemetry/gaps', async (request, reply) => {
+    const organizationId = await authenticateRequest(request, reply);
+    if (organizationId === null) {
+      return reply;
+    }
+
+    const query = request.query as Record<string, unknown>;
+    const staleMinutesRaw = typeof query['staleMinutes'] === 'string' ? Number(query['staleMinutes']) : undefined;
+    const staleThresholdMs =
+      staleMinutesRaw !== undefined && Number.isFinite(staleMinutesRaw) && staleMinutesRaw > 0
+        ? staleMinutesRaw * 60 * 1000
+        : undefined;
+
+    const freshness = await getTelemetryFreshness(organizationId);
+    return reply
+      .code(200)
+      .send(evaluateTelemetryGaps(freshness, staleThresholdMs !== undefined ? { staleThresholdMs } : undefined));
   });
 }

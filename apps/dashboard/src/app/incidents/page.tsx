@@ -1,8 +1,8 @@
 import Link from 'next/link';
-import { fetchIncidents } from '../../lib/api';
+import { fetchIncidents, fetchTelemetryGaps } from '../../lib/api';
 
 export default async function IncidentsPage(): Promise<React.JSX.Element> {
-  const data = await fetchIncidents();
+  const [data, telemetry] = await Promise.all([fetchIncidents(), fetchTelemetryGaps()]);
 
   if (data === null) {
     return (
@@ -45,6 +45,15 @@ export default async function IncidentsPage(): Promise<React.JSX.Element> {
           <div className="stat-value">{totalConfirmed}</div>
         </div>
       </div>
+
+      {telemetry !== null && telemetry.overallStatus !== 'healthy' ? (
+        <div className="gap-box" style={{ marginTop: 0, marginBottom: '20px' }}>
+          <strong>
+            Telemetry Gap Alert ({telemetry.overallStatus.toUpperCase()}):
+          </strong>{' '}
+          {telemetry.summary}
+        </div>
+      ) : null}
 
       {data.incidents.length === 0 ? (
         <div className="empty-state">No correlated incidents recorded yet.</div>

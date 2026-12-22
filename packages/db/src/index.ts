@@ -1,8 +1,8 @@
 export { prisma } from './client.js';
 export { findApiKeyByHash } from './api-keys.js';
 export type { ApiKeyLookupResult } from './api-keys.js';
-export { saveEvent, listEvents, listEventsSince } from './events.js';
-export type { ListEventsParams, ListEventsResult } from './events.js';
+export { saveEvent, listEvents, listEventsSince, getTelemetryFreshness } from './events.js';
+export type { ListEventsParams, ListEventsResult, TelemetrySourceFreshness } from './events.js';
 export { markEventPublished, findUnpublishedEvent } from './publication.js';
 export { countRecentEvents, countBaselineEvents } from './history.js';
 export type { CountRecentEventsParams, CountBaselineEventsParams } from './history.js';

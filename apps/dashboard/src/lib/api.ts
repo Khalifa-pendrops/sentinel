@@ -207,6 +207,29 @@ export async function fetchIncidentDetail(id: string): Promise<IncidentDetailRes
   return fetchJson<IncidentDetailResponse>('/v1/incidents/' + encodeURIComponent(id));
 }
 
+export interface TelemetrySourceReport {
+  sourceType: string;
+  integrationId: string;
+  lastIngestedAt: string | null;
+  eventCount: number;
+  ageMs: number | null;
+  status: 'healthy' | 'stale';
+}
+
+export interface TelemetryGapResponse {
+  checkedAt: string;
+  staleThresholdMs: number;
+  overallStatus: 'healthy' | 'degraded' | 'blind';
+  sources: TelemetrySourceReport[];
+  staleSources: TelemetrySourceReport[];
+  missingDomains: Array<'application' | 'cloud'>;
+  summary: string;
+}
+
 export async function fetchIncidentRemediation(id: string): Promise<RemediationVerificationResponse | null> {
   return fetchJson<RemediationVerificationResponse>('/v1/incidents/' + encodeURIComponent(id) + '/remediation');
+}
+
+export async function fetchTelemetryGaps(): Promise<TelemetryGapResponse | null> {
+  return fetchJson<TelemetryGapResponse>('/v1/telemetry/gaps');
 }

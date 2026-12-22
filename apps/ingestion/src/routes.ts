@@ -5,8 +5,23 @@ import { hashApiKey } from '@sentinel/auth';
 import { findApiKeyByHash, findUnpublishedEvent, markEventPublished, saveEvent } from '@sentinel/db';
 import { redactEvent } from '@sentinel/redaction';
 import { publishEvent } from './publisher.js';
+import { SlidingWindowRateLimiter } from './rate-limit.js';
 
 const MAX_BATCH_SIZE = 100;
+const DEFAULT_RATE_LIMIT_PER_MIN = 120;
+const RATE_LIMIT_WINDOW_MS = 60 * 1000;
+
+function resolveRateLimitPerMin(): number {
+  const raw = process.env['INGESTION_RATE_LIMIT_PER_MIN'];
+  if (raw === undefined || raw.trim().length === 0) {
+    return DEFAULT_RATE_LIMIT_PER_MIN;
+  }
+  const parsed = Number(raw);
+  if (Number.isNaN(parsed) || !Number.isFinite(parsed) || parsed < 0) {
+    return DEFAULT_RATE_LIMIT_PER_MIN;
+  }
+  return Math.floor(parsed);
+}
 
 type EventStatus = 'accepted' | 'duplicate' | 'invalid' | 'organization_mismatch';
 
@@ -66,6 +81,15 @@ async function processEvent(rawEvent: unknown, organizationId: string): Promise<
 }
 
 export function registerRoutes(app: FastifyInstance): void {
+  const rateLimiter = new SlidingWindowRateLimiter({
+    maxRequests: resolveRateLimitPerMin(),
+    windowMs: RATE_LIMIT_WINDOW_MS,
+  });
+
+  app.get('/health', async (_request, reply) => {
+    return reply.code(200).send({ status: 'ok' });
+  });
+
   app.post('/v1/events', async (request, reply) => {
     const apiKey = request.headers['x-sentinel-api-key'];
     if (typeof apiKey !== 'string') {
@@ -78,6 +102,21 @@ export function registerRoutes(app: FastifyInstance): void {
 
     if (keyRecord === null) {
       return reply.code(401).send({ error: 'invalid api key' });
+    }
+
+    const rateDecision = rateLimiter.check(hashedKey);
+    reply.header('X-RateLimit-Limit', String(rateDecision.limit));
+    reply.header('X-RateLimit-Remaining', String(rateDecision.remaining));
+    if (!rateDecision.allowed) {
+      reply.header('Retry-After', String(rateDecision.retryAfterSeconds));
+      logger.warn('ingestion rate limit exceeded', {
+        organizationId: keyRecord.organizationId,
+        retryAfterSeconds: rateDecision.retryAfterSeconds,
+      });
+      return reply.code(429).send({
+        error: 'rate limit exceeded',
+        retryAfterSeconds: rateDecision.retryAfterSeconds,
+      });
     }
 
     if (Array.isArray(request.body)) {

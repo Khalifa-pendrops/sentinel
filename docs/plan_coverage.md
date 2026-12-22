@@ -8,7 +8,7 @@ A comparison of what is built against `Sentinel_Full_Product_Development_Plan.do
 
 | Phase | Status | Notes |
 |---|---|---|
-| 0 Foundation | Built / Hardened | Monorepo, strict event validation, Docker images, CI workflow, Terraform. |
+| 0 Foundation | Built | Monorepo, strict event validation, Docker images, CI workflows, Terraform (unapplied), and architecture/threat-model/API docs under `docs/`. |
 | 1 Event Pipeline | Built | Ingestion, API-key auth, queue, database and Event Explorer work end to end. Hand-written strict schema validation and tenant stamping active. |
 | 2 SDK | Built | Express and Fastify instrumentation, manual security events, redaction, bounded-memory queue (1000 items), drop-oldest overflow policy, max 5 in-flight batches, 10s request timeout, defensive middleware error handling. |
 | 3 GCP | Built | Native REST Cloud Audit Log client, IAM / API key / Audit log listeners, normalizer to canonical `SentinelEvent`, polling service with cursor advancement, permission checks, CLI runner, unit tests. |
@@ -65,7 +65,7 @@ A comparison of what is built against `Sentinel_Full_Product_Development_Plan.do
 | 17 | AI investigator | Built | Strictly grounded in `EvidenceBundle` (facts, citations, blast radius, visibility gaps). Validates/strips fabricated citations, marks `deterministic` vs `llm` mode explicitly, and returns `unknown` for unsupported claims. |
 | 18 | Remediation recommendations and verification | Built | Attack story produces actionable remediation steps; `verifyRemediation` evaluates post-incident telemetry to mark each check `verified`, `regressed`, `pending`, or `unknown` with evidence citations. |
 | 19 | Adaptive telemetry | Not started | |
-| 20 | Telemetry gaps | Not started | Nothing reports that an SDK has gone quiet. |
+| 20 | Telemetry gaps | Built | `getTelemetryFreshness` + `GET /v1/telemetry/gaps` reports stale integrations and missing active domains (`healthy` / `degraded` / `blind`), surfaced as a banner on `/incidents`. |
 | 21 | Self-monitoring | Not started | Structured logs only. |
 | 22 | Rule format: versioned, explainable, testable, data-driven | Not started | Rules are TypeScript. They are testable and carry a description; they are not versioned or data-driven. |
 | 23 | Baselines and false positives | Partial | Learning lag, minimum sample, and exclusion of already-detected events are built and verified. Missing: marking findings Legitimate, Malicious or Unknown, and expiring exceptions. |
@@ -76,7 +76,7 @@ A comparison of what is built against `Sentinel_Full_Product_Development_Plan.do
 |---|---|---|---|
 | 24 | Data architecture | Partial | Have: organizations, API keys, events (JSONB payload), detections, incidents. Missing: users, applications, integrations, evidence, identities, detection rules, attack graphs, recommendations, admin audit log, object storage. |
 | 25 | Ingestion: authentication, idempotency, queue, async workers | Built | Verified live, including recovery after a queue outage. |
-| 25 | Rate limiting, strict schema validation, normalize and enrich stages | Not started | Validation checks only a few top-level fields. Missing `payload` crashes redaction and returns a 500. Field values are not checked against the allowed sets. |
+| 25 | Rate limiting, strict schema validation, normalize and enrich stages | Built (In-Memory RL) | Hand-written strict validator, batch cap (100), GCP normalization, and per-key sliding-window rate limiter (`429` + `Retry-After`, default `120/min`) active in `apps/ingestion`. Distributed rate limiter needed for multi-instance scale. |
 | 26 | Organization id on every tenant-owned record | Partial | Events, incidents and API keys carry it. Detections do not; it is only reachable through their event. |
 | 26 | Derive tenant from authenticated context | Partial | The server rejects a mismatched client-supplied id, but the SDK still has to send one (see deviations). |
 | 26 | Isolation at API, database, queue, worker | Partial | API scoping and a worker guard exist. No row-level security. One shared topic. |

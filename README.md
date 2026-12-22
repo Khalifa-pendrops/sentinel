@@ -68,46 +68,45 @@ Today, defending against these multi-stage attacks is painful and fragmented:
 
 ---
 
-## Status: Phases 1 (Event Pipeline) and 2 (SDK) built with known gaps; Phase 0 (Foundation) partly done; Phase 4 (Detection) in progress; Phase 3 (GCP) not started in code
+## Status: Phases 0–10 built and verified end-to-end (live GCP, API, and Dashboard)
 
-A section-by-section comparison with the plan, including deviations that still need a decision, lives in `docs/plan-coverage.md`.
+A section-by-section comparison with the plan, including deviations and remaining post-MVP work, lives in `docs/plan_coverage.md`. Documentation lives under `docs/architecture/`, `docs/security/`, and `docs/api/`.
 
-### Built and compiling clean (strict TypeScript, yarn workspaces)
+### Built and verified (strict TypeScript, ESLint, 141+ automated tests, live Flagship Scenario)
 
-- **`packages/event-schema`** — canonical `SentinelEvent` type, evidence-tier enum (`confirmed` / `suspected` / `not_detected` / `unknown`)
+- **`packages/event-schema`** — canonical `SentinelEvent` type, evidence-tier enum (`confirmed` / `suspected` / `not_detected` / `unknown`), and hand-written strict runtime validator (max batch 100, payload depth cap 8, offending field reasons)
 - **`packages/shared`** — ID generation, structured JSON logger
 - **`packages/auth`** — API-key hashing + timing-safe verification
-- **`packages/sdk-node`** — full application-side sensor: `expressMiddleware()` and `fastifyPlugin()` for HTTP instrumentation, `.authenticationEvent()`, `.authorization()`, `.securityEvent()` for manual capture, timer + size-triggered batching, retry delivery with exponential backoff (network/5xx retryable, 4xx fails fast), client-side redaction at enqueue time (defense-in-depth alongside server-side redaction)
-- **`connectors/gcp`** — cloud-side sensor stub (audit log / IAM / API-key listeners); no real GCP API calls wired yet
-- **`packages/db`** — Prisma/Postgres (Supabase) persistence: organizations, hashed API keys, events (idempotent on duplicate id), detections (via `DetectionEvent` join table for multi-event support), incidents, paginated `listEvents` query, `countRecentEvents` for history-based rules, stored event context (category, target, integration, request id, source IP, user agent), and `publishedAt`/`envelope` tracking so unpublished events can be re-sent
-- **`apps/ingestion`** — Fastify service: validate → authenticate → cross-check organization → persist (idempotently) → publish to queue (`POST /v1/events`); auth is real, DB-backed API-key lookup, cross-checked against the authenticated key's actual organization (never trusts client-supplied org ID)
-- **`packages/detection-engine`** — three single-event rules (unexpected API key creation, authentication failure, authorization denied) plus history-aware rules for repeated authentication and authorization failures (5 in 10 minutes, placeholder thresholds); one behavioral baseline (previously unseen endpoint, with a learning lag, a minimum sample, and exclusion of already-detected events); sequence detection is not built yet
-- **`packages/correlation-engine`** — links detections via `shared_trace`, `shared_actor`, `shared_resource`, and `time_window` (5-minute placeholder window); evidence-driven only, never assumed
-- **`packages/attack-graph`** — builds detection/actor/resource nodes with evidence-labeled edges from correlated incidents
-- **`packages/redaction`** — recursive key-pattern redaction of event payloads (arrays handled at any depth) plus query-string and fragment stripping on `action.target`, applied in both the SDK and ingestion before anything is stored
-- **`apps/workers`** — real Pub/Sub subscriber (Google's local emulator for dev); runs redact → detect (single-event, history-aware and baseline rules) → correlate → attack-graph pipeline per message, acks only after successful persistence, nacks (triggering redelivery) on failure; guards against mixed-organization batches
-- **`apps/api`** — Fastify service: `GET /v1/events`, paginated and scoped to the authenticated key's organization; CORS is permissive in dev, strict (requires `ALLOWED_ORIGINS`) in production, refuses to start without it
-- **`apps/dashboard`** — Next.js Event Explorer page; fetches server-side (React Server Component) so the API key never reaches the browser, sidestepping CORS entirely for this page; visually minimal by design — the doc's real "Dashboard UX" spec (section 32: severity, incidents, risky identities) is a later phase, this is just the Phase 1 raw-event browser
-- **Queue** — real Google Cloud Pub/Sub client, running against the local emulator for dev; verified end-to-end (publish → subscribe → ack) against live Supabase data, including the multi-event join table
-- **Docker** — `infra/docker` Dockerfiles for `ingestion`, `workers`, and `api`, built and verified working against live Supabase
-- **CI** — `.github/workflows/ci.yml` written and verified passing every check locally (lint, typecheck, test); blocked from actually running by a GitHub account billing lock, unrelated to the project (see gaps below)
-- **`examples/express-demo`, `examples/fastify-demo`** — real consuming apps used to verify the SDK against actual HTTP traffic end-to-end (not just synthetic test payloads), confirmed working through to the dashboard
+- **`packages/sdk-node`** — application-side sensor: `expressMiddleware()` and `fastifyPlugin()` for HTTP instrumentation, `.authenticationEvent()`, `.authorization()`, `.securityEvent()`, bounded 1000-item queue with drop-oldest overflow, max 5 in-flight batches, 10s request timeout, exponential backoff retries, defensive try/catch, and client-side redaction
+- **`connectors/gcp`** — live read-only GCP Cloud Audit Log connector against Cloud Logging v2 (`testbox-3cc16`), IAM/service/API-key normalization into canonical `SentinelEvent`, cursor advancement only on accepted ingestion, automatic OAuth token refresh via `gcloud`, and configurable lookback
+- **`packages/db`** — Prisma/Postgres (Supabase) persistence: organizations, hashed API keys, events (idempotent on duplicate id, `publishedAt`/`envelope` re-publish support), detections (`DetectionEvent` join table), incidents (`saveIncident` with deterministic ID lock ordering + retry to prevent Postgres `40P01` deadlocks), `listEvents`, `listEventsSince`, `listIncidents`, `getIncidentById`, `getTelemetryFreshness`, `countRecentEvents`, and `countBaselineEvents`
+- **`apps/ingestion`** — Fastify service (`POST /v1/events`, `GET /health`): validate → authenticate → per-key rate limit → derive tenant from API key (cross-check optional client `organizationId`) → redact → persist idempotently → publish to Pub/Sub (with emulator topic auto-create)
+- **`packages/detection-engine`** — deterministic rules (`unexpected-api-key-created`, `authentication-failure`, `authorization-denied`, `unexpected-iam-change`, `unused-service-activation`, `sensitive-endpoint-access`), history-aware rules (repeated auth/authz failures), and behavioral baseline (`unseen-endpoint` with learning lag, minimum sample, and detection exclusion)
+- **`packages/correlation-engine`** — stateful sliding-window correlation across batches linking detections via `shared_trace`, `shared_actor`, `shared_resource`, `time_window`, and explicit `cross_domain` links (application ↔ cloud)
+- **`packages/attack-graph`** — attack graph builder (`buildAttackGraph`), chronological attack story & markdown report generator (`generateAttackStory`), deterministic blast radius / impact analysis engine (`analyzeImpact`), evidence-grounded AI Investigator (`investigateIncident` with citation allowlist validation, optional Gemini provider `gemini-3.5-flash-lite`, and deterministic offline fallback), and post-incident remediation verifier (`verifyRemediation`)
+- **`packages/redaction`** — recursive key-pattern redaction (arrays handled at any depth) plus query-string and fragment stripping on `action.target`, applied in both the SDK and ingestion before storage
+- **`apps/workers`** — Pub/Sub subscriber with flow control (`maxMessages: 5`) executing redact → detect → stateful correlate → attack graph → attack story → impact analysis per message, acking only after persistence and nacking on failure
+- **`apps/api`** — Fastify REST API: `GET /health`, `GET /v1/events`, `GET /v1/incidents`, `GET /v1/incidents/:id`, `POST /v1/incidents/:id/investigate`, `GET /v1/incidents/:id/remediation`, and `GET /v1/telemetry/gaps`; tenant-scoped by API key with env-aware CORS
+- **`apps/dashboard`** — Next.js App Router dashboard with server-side fetches and proxy routes (so `SENTINEL_API_KEY` never reaches the browser): Event Explorer (`/`), Incidents & Blast Radius Overview (`/incidents`), and Incident Detail (`/incidents/[id]`) featuring timeline, attack graph, impact analysis, visibility gaps, remediation verification (**Re-verify** button), markdown report, and interactive AI Investigator Q&A panel
+- **Queue** — Google Cloud Pub/Sub client (local emulator for dev) verified end-to-end
+- **Docker** — `infra/docker` Dockerfiles for `ingestion`, `workers`, and `api`, verified against live Supabase
+- **CI** — `.github/workflows/ci.yml` and `.circleci/config.yml`
+- **`examples/express-demo`, `examples/fastify-demo`** — real consuming apps verifying the SDK end-to-end
 
-### Scaffolded, empty
+### Scaffolded, unapplied
 
-- `infra/terraform` — Cloud Run, Pub/Sub, Secret Manager resources defined, deliberately **unapplied** (no personal GCP project — the available GCP project belongs to an employer and won't be used for this)
-- `tests/integration`, `tests/e2e`, `tests/security` — empty; unit tests live in `tests/unit` (43 tests) with shared helpers in `tests/fixtures`
+- `infra/terraform` — Cloud Run, Pub/Sub, Secret Manager resources defined, deliberately **unapplied**
+- `tests/e2e`, `tests/security` — empty; automated unit + Flagship integration tests live in `tests/unit` and `tests/integration`
 
 ## Known gaps / next up
 
-- **CI workflow** — written and correct, verified passing locally, but blocked from running by a GitHub account-level "payment authorization failed" lock (known, widely-reported GitHub Free-tier issue, unrelated to this project). Support ticket filed, pending resolution.
-- **Phase 3 (GCP connector)** — unblocked via a workaround, not a fix. The personal-billing route failed with error `OR_BACR2_59` ("Billing setup can't be completed"), a known, unresolved Google-side bug affecting multiple unrelated developers (different countries, different payment methods). Decision: use a **brand-new, empty throwaway GCP project (`testbox-3cc16`, Blaze plan) created by the CTO at MyCyberClinics** on their billing account, with this account added as a member, instead of waiting on Google or switching clouds. The first project offered (`rootedwebsite`) was a live production Firebase backend with real traffic and was declined: testing detection there would mix deliberate test events into real production noise and put a live system at risk. Billing stays the CTO's responsibility, so a budget alert on that project is a standing requirement. `connectors/gcp` is still stubbed until the connector work in Phase 3 begins. Deliberately **not** switching cloud providers to route around the billing bug: the doc's MVP scope (section 35: "Do not support AWS, Azure, and GCP simultaneously") and the project's origin story (the real MyCyberClinics incident was GCP-specific) both argue for staying on GCP.
-- **Real GCP infra** — Terraform defined but unapplied; Pub/Sub is currently only the local emulator, not real Cloud Pub/Sub; `connectors/gcp` listeners are stubs with no real API calls
-- **Test coverage is thin** — 43 unit tests cover the detection rules, history rules, redaction and endpoint naming; ingestion, workers, the SDK middleware, correlation and the attack graph have no automated tests, and everything beyond unit level has been verified by hand, step by step
-- **`packages/detection-engine`** — only one baseline exists (previously unseen endpoint); identity, cloud, billing and hour-of-day baselines and anomaly signals are not built, and sequence detection (Phase 5) is unimplemented; all of them need real historical data to mean anything
-- **Correlation time window** — 5-minute constant in `correlation-engine` is a placeholder, needs tuning against real incident data
-- **Dashboard styling** — intentionally plain; real visual design work belongs to the later "Dashboard UX" phase (doc section 32) when the full incident dashboard (not just raw events) gets built
-- **Pub/Sub emulator state is ephemeral** — restarting Docker wipes topics/subscriptions; must be recreated after every restart (see Dev setup below)
+- **Dashboard user auth** — dashboard currently calls `apps/api` using a server-side API key (`SENTINEL_API_KEY`); separate dashboard session/RBAC credentials remain pre-production work.
+- **Database migrations for stored graphs/reports** — attack graphs, attack stories, impact assessments, and remediation verification are reconstructed deterministically on read from persisted `Incident`, `Detection`, and `Event.envelope` records.
+- **CI billing lock** — GitHub Actions workflow is valid but blocked by an account-level GitHub Free-tier billing lock; CircleCI builds Docker images separately.
+- **Real GCP infra** — Terraform is unapplied; Pub/Sub uses the local emulator for dev; GCP connector uses short-lived OAuth tokens refreshed via `gcloud` (impersonation/Workload Identity recommended for production).
+- **Additional baselines & rules** — only `unseen-endpoint` baseline is built; working-hours, identity, billing, and resource-creation baselines remain post-MVP.
+- **Correlation time window & rate limits** — 5-minute correlation window, 15-minute remediation observation window, and per-key ingestion rate limit (`120/min` default) are configurable placeholders to tune against production traffic.
+- **Pub/Sub emulator state is ephemeral** — restarting Docker wipes topics/subscriptions; recreate them after every restart (see Dev setup below).
 
 ## Dev setup
 

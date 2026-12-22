@@ -110,3 +110,26 @@ export async function listEventsSince(
   }
   return events;
 }
+
+export interface TelemetrySourceFreshness {
+  sourceType: string;
+  integrationId: string;
+  lastIngestedAt: Date | null;
+  eventCount: number;
+}
+
+export async function getTelemetryFreshness(organizationId: string): Promise<TelemetrySourceFreshness[]> {
+  const groups = await prisma.event.groupBy({
+    by: ['sourceType', 'integrationId'],
+    where: { organizationId },
+    _max: { ingestedAt: true },
+    _count: { _all: true },
+  });
+
+  return groups.map((group) => ({
+    sourceType: group.sourceType,
+    integrationId: group.integrationId,
+    lastIngestedAt: group._max.ingestedAt,
+    eventCount: group._count._all,
+  }));
+}
